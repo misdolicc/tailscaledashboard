@@ -1,0 +1,9 @@
+# 密钥:.env 含真实 API token,只提交 .env.example
+.env
+
+# Python 运行产物
+__pycache__/
+
+# widget 编译产物与运行时状态
+widget/*.exe
+widget/*.ini

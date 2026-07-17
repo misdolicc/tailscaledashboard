@@ -1,0 +1,10 @@
+@echo off
+rem Build AiWidget with the in-box .NET Framework compiler - no SDK install needed
+set CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe
+if not exist "%CSC%" set CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe
+
+"%CSC%" /nologo /target:winexe /codepage:65001 /optimize+ ^
+  /out:"%~dp0AiWidget.exe" ^
+  "%~dp0AiWidget.cs"
+
+if %errorlevel%==0 (echo build OK: AiWidget.exe) else (echo build FAILED & exit /b 1)
