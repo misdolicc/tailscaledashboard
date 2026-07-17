@@ -286,13 +286,13 @@ namespace TsWidget
                     NodeInfo n = nodes[i];
                     int cy = y + RowH / 2;
 
-                    // 状态灯
+                    // 状态灯（方形）
                     Color dotC = n.Online ? ColOk : ColBad;
                     using (SolidBrush b = new SolidBrush(dotC))
-                        g.FillEllipse(b, Pad + 2, cy - 4, 8, 8);
+                        g.FillRectangle(b, Pad + 2, cy - 4, 8, 8);
                     if (n.Online)
                         using (Pen glow = new Pen(Color.FromArgb(70, dotC)))
-                            g.DrawEllipse(glow, Pad, cy - 6, 12, 12);
+                            g.DrawRectangle(glow, Pad, cy - 6, 12, 12);
 
                     int tx = Pad + 20;
 
