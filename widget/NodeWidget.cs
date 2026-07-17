@@ -10,13 +10,16 @@
 //
 // 交互：
 //   左键拖动移动；右键菜单：总在最前 / 钉在桌面 / 隐私模式 /
-//   立即刷新 / 打开控制面板 / 退出。位置与开关记忆在 exe 旁 widget.ini。
+//   背景不透明度 / 立即刷新 / 打开控制面板 / 退出。
+//   位置与开关记忆在 exe 旁 widget.ini。
 // ==================================================================
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -77,6 +80,7 @@ namespace TsWidget
         bool haveData = false;
         bool privacy = false;
         bool pinned = false;             // 钉在桌面：常驻所有窗口之下
+        int bgAlphaPct = 100;            // 背景不透明度百分比(20~100)，100=完全不透明
         volatile bool fetching = false;
 
         // 每节点延迟历史（按 IP），用于迷你趋势线
@@ -156,42 +160,123 @@ namespace TsWidget
         {
             base.OnShown(e);
             if (pinned) SendToBack();
+            Redraw();   // 分层窗口不收 WM_PAINT，需主动提交首帧，否则窗口不可见
         }
 
         // ------------------------------------------------------------
-        // 绘制
+        // 分层窗口：背景按 bgAlphaPct 透明，文字/图形保持完全不透明。
+        // 内容先画进 32 位 ARGB 位图，再经 UpdateLayeredWindow 整帧提交。
         // ------------------------------------------------------------
-        protected override void OnPaint(PaintEventArgs e)
+        const int WS_EX_LAYERED = 0x00080000;
+        const int ULW_ALPHA = 2;
+        const byte AC_SRC_OVER = 0;
+        const byte AC_SRC_ALPHA = 1;
+
+        protected override CreateParams CreateParams
         {
-            Graphics g = e.Graphics;
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= WS_EX_LAYERED;
+                return cp;
+            }
+        }
+
+        [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hWnd);
+        [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr hDC);
+        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr hDC);
+        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr hDC, IntPtr hObj);
+        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr hObj);
+        [DllImport("user32.dll")]
+        static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst,
+            ref POINT pptDst, ref SIZE psize, IntPtr hdcSrc, ref POINT pptSrc,
+            int crKey, ref BLENDFUNCTION pblend, int dwFlags);
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct POINT { public int x, y; public POINT(int a, int b) { x = a; y = b; } }
+        [StructLayout(LayoutKind.Sequential)]
+        struct SIZE { public int cx, cy; public SIZE(int a, int b) { cx = a; cy = b; } }
+        [StructLayout(LayoutKind.Sequential)]
+        struct BLENDFUNCTION { public byte BlendOp, BlendFlags, SourceConstantAlpha, AlphaFormat; }
+
+        // ------------------------------------------------------------
+        // 绘制（渲染到 ARGB 位图后经 UpdateLayeredWindow 提交）
+        // 注意：文字必须用 GDI+ DrawString——TextRenderer(GDI) 会把
+        // alpha 通道写 0，在分层窗口上文字会变成透明镂空。
+        // ------------------------------------------------------------
+        void Redraw()
+        {
+            if (!IsHandleCreated) return;
+            int w = Width, h = Height;
+            if (w <= 0 || h <= 0) return;
+            using (Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb))
+            {
+                using (Graphics g = Graphics.FromImage(bmp))
+                    RenderScene(g, w, h);
+
+                IntPtr screenDc = GetDC(IntPtr.Zero);
+                IntPtr memDc = CreateCompatibleDC(screenDc);
+                IntPtr hBmp = IntPtr.Zero, oldBmp = IntPtr.Zero;
+                try
+                {
+                    hBmp = bmp.GetHbitmap(Color.FromArgb(0));
+                    oldBmp = SelectObject(memDc, hBmp);
+                    POINT dst = new POINT(Left, Top);
+                    POINT src = new POINT(0, 0);
+                    SIZE size = new SIZE(w, h);
+                    BLENDFUNCTION blend = new BLENDFUNCTION();
+                    blend.BlendOp = AC_SRC_OVER;
+                    blend.SourceConstantAlpha = 255;
+                    blend.AlphaFormat = AC_SRC_ALPHA;
+                    UpdateLayeredWindow(Handle, screenDc, ref dst, ref size,
+                        memDc, ref src, 0, ref blend, ULW_ALPHA);
+                }
+                finally
+                {
+                    if (oldBmp != IntPtr.Zero) SelectObject(memDc, oldBmp);
+                    if (hBmp != IntPtr.Zero) DeleteObject(hBmp);
+                    DeleteDC(memDc);
+                    ReleaseDC(IntPtr.Zero, screenDc);
+                }
+            }
+        }
+
+        void RenderScene(Graphics g, int w, int h)
+        {
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(ColBg);
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            g.Clear(Color.FromArgb(bgAlphaPct * 255 / 100, ColBg));
 
             // 直角边框
             using (Pen pen = new Pen(ColBorder))
-                g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+                g.DrawRectangle(pen, 0, 0, w - 1, h - 1);
 
             int y = Pad;
 
             // ---- 头部：左=数据源·同步时间，右=在线统计 ----
             int up = 0;
             for (int i = 0; i < nodes.Count; i++) if (nodes[i].Online) up++;
-            TextRenderer.DrawText(g, footLine, fHead, new Point(Pad + 2, y + 3), ColDim);
+            DrawStr(g, footLine, fHead, ColDim, Pad + 2, y + 3);
             string upTxt = haveData ? (up + "/" + nodes.Count + " UP") : "--";
-            Size us = TextRenderer.MeasureText(upTxt, fHead);
-            TextRenderer.DrawText(g, upTxt, fHead,
-                new Point(Width - Pad - us.Width, y + 3), up == nodes.Count && haveData ? ColOk : ColWarn);
+            float uw = MeasureW(g, upTxt, fHead);
+            DrawStr(g, upTxt, fHead, up == nodes.Count && haveData ? ColOk : ColWarn,
+                w - Pad - uw, y + 3);
             y += HeadH;
 
             using (Pen hair = new Pen(ColHair))
-                g.DrawLine(hair, Pad, y - 4, Width - Pad, y - 4);
+                g.DrawLine(hair, Pad, y - 4, w - Pad, y - 4);
 
             // ---- 节点行 ----
             if (!haveData)
             {
-                TextRenderer.DrawText(g, "— 无数据 —", fMain,
-                    new Rectangle(0, y, Width, RowH), ColDim,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                using (StringFormat sf = new StringFormat())
+                {
+                    sf.Alignment = StringAlignment.Center;
+                    sf.LineAlignment = StringAlignment.Center;
+                    using (SolidBrush b = new SolidBrush(ColDim))
+                        g.DrawString("— 无数据 —", fMain, b, new RectangleF(0, y, w, RowH), sf);
+                }
                 y += RowH;
             }
             else
@@ -214,8 +299,7 @@ namespace TsWidget
                     // 行1：主机名 + 右侧延迟/离线时长
                     string host = privacy ? Mask(n.Host) : n.Host;
                     if (host.Length > 20) host = host.Substring(0, 19) + "…";
-                    TextRenderer.DrawText(g, host, fMain, new Point(tx, y + 1),
-                        n.Online ? ColText : ColDim);
+                    DrawStr(g, host, fMain, n.Online ? ColText : ColDim, tx, y + 1);
 
                     string right1; Color right1C;
                     if (!n.Online) { right1 = n.SeenAgo; right1C = ColDim; }
@@ -225,18 +309,17 @@ namespace TsWidget
                         right1C = n.Latency <= 20 ? ColOk : n.Latency <= 80 ? ColWarn : ColBad;
                     }
                     else { right1 = "up"; right1C = ColOk; }
-                    Size r1s = TextRenderer.MeasureText(right1, fMain);
-                    TextRenderer.DrawText(g, right1, fMain,
-                        new Point(Width - Pad - r1s.Width, y + 1), right1C);
+                    float r1w = MeasureW(g, right1, fMain);
+                    DrawStr(g, right1, fMain, right1C, w - Pad - r1w, y + 1);
 
                     // 迷你延迟趋势线（延迟数值左侧）
                     List<int> hist;
                     if (n.Online && latHist.TryGetValue(n.Ip, out hist) && hist.Count >= 2)
-                        DrawSpark(g, hist, Width - Pad - r1s.Width - 6 - 44, y + 4, 44, 10, right1C);
+                        DrawSpark(g, hist, (int)(w - Pad - r1w) - 6 - 44, y + 4, 44, 10, right1C);
 
                     // 行2：IP + 右侧连接方式
                     string ip = privacy ? MaskIp(n.Ip) : n.Ip;
-                    TextRenderer.DrawText(g, ip, fSmall, new Point(tx, y + 17), ColDim);
+                    DrawStr(g, ip, fSmall, ColDim, tx, y + 17);
 
                     string conn = ""; Color connC = ColDim;
                     if (n.Conn == "direct") { conn = "direct"; connC = ColOk; }
@@ -248,15 +331,25 @@ namespace TsWidget
                     else if (n.Conn == "local") { conn = "local"; connC = ColRose; }
                     if (conn != "")
                     {
-                        Size cs = TextRenderer.MeasureText(conn, fSmall);
-                        TextRenderer.DrawText(g, conn, fSmall,
-                            new Point(Width - Pad - cs.Width, y + 17), connC);
+                        float cw = MeasureW(g, conn, fSmall);
+                        DrawStr(g, conn, fSmall, connC, w - Pad - cw, y + 17);
                     }
 
                     y += RowH;
                 }
             }
+        }
 
+        // GDI+ 文字绘制/测量（GenericTypographic：无额外留白，度量与绘制一致）
+        static void DrawStr(Graphics g, string s, Font f, Color c, float x, float y)
+        {
+            using (SolidBrush b = new SolidBrush(c))
+                g.DrawString(s, f, b, x, y, StringFormat.GenericTypographic);
+        }
+
+        static float MeasureW(Graphics g, string s, Font f)
+        {
+            return g.MeasureString(s, f, PointF.Empty, StringFormat.GenericTypographic).Width;
         }
 
         static void DrawSpark(Graphics g, List<int> vals, int x, int y, int w, int h, Color c)
@@ -351,7 +444,29 @@ namespace TsWidget
 
             miPrivacy = new ToolStripMenuItem("隐私模式"); // 隐私模式
             miPrivacy.Checked = privacy;
-            miPrivacy.Click += delegate { privacy = !privacy; miPrivacy.Checked = privacy; Invalidate(); SaveIni(); };
+            miPrivacy.Click += delegate { privacy = !privacy; miPrivacy.Checked = privacy; Redraw(); SaveIni(); };
+
+            // 背景不透明度：仅底色变透明，文字/图形始终清晰
+            ToolStripMenuItem miAlpha = new ToolStripMenuItem("背景不透明度");
+            int[] alphaPresets = new int[] { 100, 80, 60, 40, 20 };
+            for (int i = 0; i < alphaPresets.Length; i++)
+            {
+                int pct = alphaPresets[i];
+                ToolStripMenuItem it = new ToolStripMenuItem(pct + "%");
+                it.Checked = bgAlphaPct == pct;
+                it.Click += delegate
+                {
+                    bgAlphaPct = pct;
+                    foreach (ToolStripItem x in miAlpha.DropDownItems)
+                    {
+                        ToolStripMenuItem mi = x as ToolStripMenuItem;
+                        if (mi != null) mi.Checked = mi == it;
+                    }
+                    SaveIni();
+                    Redraw();
+                };
+                miAlpha.DropDownItems.Add(it);
+            }
 
             ToolStripMenuItem miRefresh = new ToolStripMenuItem("立即刷新"); // 立即刷新
             miRefresh.Click += delegate { FetchAsync(); };
@@ -365,6 +480,7 @@ namespace TsWidget
             m.Items.Add(miTop);
             m.Items.Add(miPin);
             m.Items.Add(miPrivacy);
+            m.Items.Add(miAlpha);
             m.Items.Add(new ToolStripSeparator());
             m.Items.Add(miRefresh);
             m.Items.Add(miPanel);
@@ -394,6 +510,11 @@ namespace TsWidget
                         else if (k == "topmost") TopMost = v == "1";
                         else if (k == "pin") pinned = v == "1";
                         else if (k == "privacy") privacy = v == "1";
+                        else if (k == "bgalpha")
+                        {
+                            int a;
+                            if (int.TryParse(v, out a)) bgAlphaPct = Math.Max(20, Math.Min(100, a));
+                        }
                     }
                 }
             }
@@ -407,8 +528,8 @@ namespace TsWidget
             try
             {
                 File.WriteAllText(iniPath, string.Format(
-                    "x={0}\r\ny={1}\r\ntopmost={2}\r\npin={3}\r\nprivacy={4}\r\n",
-                    Location.X, Location.Y, TopMost ? 1 : 0, pinned ? 1 : 0, privacy ? 1 : 0));
+                    "x={0}\r\ny={1}\r\ntopmost={2}\r\npin={3}\r\nprivacy={4}\r\nbgalpha={5}\r\n",
+                    Location.X, Location.Y, TopMost ? 1 : 0, pinned ? 1 : 0, privacy ? 1 : 0, bgAlphaPct));
             }
             catch { }
         }
@@ -479,7 +600,7 @@ namespace TsWidget
                             footLine = "OFFLINE · " + DateTime.Now.ToString("HH:mm:ss");
                         }
                         FitHeight();
-                        Invalidate();
+                        Redraw();
                         fetching = false;
                     });
                 }
