@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -113,7 +113,7 @@
   .filters { display: flex; gap: 16px; }
   .chip {
     font-family: var(--mono); font-size: 11px; letter-spacing: 1px;
-    width: 108px; height: 38px;
+    min-width: 108px; height: 38px; padding: 0 14px;
     display: flex; align-items: center; justify-content: center;
     border: 1px solid var(--border);
     background: var(--bg-panel); color: var(--text-dim); cursor: pointer;
@@ -124,6 +124,15 @@
     color: var(--bg); background: var(--accent); border-color: var(--accent);
     box-shadow: var(--glow); font-weight: 600;
   }
+  .lang-sel {
+    height: 38px; padding: 0 10px;
+    border: 1px solid var(--border); border-radius: 0;
+    background: var(--bg-panel); color: var(--text-dim);
+    font-family: var(--mono); font-size: 11px; letter-spacing: 1px;
+    cursor: pointer; outline: none;
+  }
+  .lang-sel:hover { color: var(--text); border-color: var(--accent-dim); }
+  .lang-sel option { background: var(--bg-panel); color: var(--text); }
 
   /* ---------- Node grid ---------- */
   .grid {
@@ -356,27 +365,27 @@
   <!-- Stats -->
   <section class="stats">
     <div class="stat blue">
-      <div class="label">Total Nodes</div>
+      <div class="label" data-i18n="statTotal">Total Nodes</div>
       <div class="value" id="s-total">0</div>
     </div>
     <div class="stat">
-      <div class="label">Online</div>
+      <div class="label" data-i18n="statOnline">Online</div>
       <div class="value" id="s-online" style="color:var(--ok)">0</div>
     </div>
     <div class="stat danger">
-      <div class="label">Offline</div>
+      <div class="label" data-i18n="statOffline">Offline</div>
       <div class="value" id="s-offline" style="color:var(--danger)">0</div>
     </div>
     <div class="stat warn">
-      <div class="label">Exit Nodes</div>
+      <div class="label" data-i18n="statExit">Exit Nodes</div>
       <div class="value" id="s-exit" style="color:var(--warn)">0</div>
     </div>
     <div class="stat warn">
-      <div class="label">Expiring Soon</div>
+      <div class="label" data-i18n="statExpiring">Expiring Soon</div>
       <div class="value" id="s-expiring" style="color:var(--warn)">0</div>
     </div>
     <div class="stat blue">
-      <div class="label">Updates</div>
+      <div class="label" data-i18n="statUpdates">Updates</div>
       <div class="value" id="s-updates" style="color:var(--accent-2)">0</div>
     </div>
   </section>
@@ -388,11 +397,19 @@
       <input id="search" type="text" placeholder="search…" autocomplete="off" />
     </div>
     <div class="filters">
-      <div class="chip active" data-filter="all">ALL</div>
-      <div class="chip" data-filter="online">ONLINE</div>
-      <div class="chip" data-filter="offline">OFFLINE</div>
-      <div class="chip" data-filter="exit">EXIT NODES</div>
+      <div class="chip active" data-filter="all" data-i18n="fltAll">ALL</div>
+      <div class="chip" data-filter="online" data-i18n="fltOnline">ONLINE</div>
+      <div class="chip" data-filter="offline" data-i18n="fltOffline">OFFLINE</div>
+      <div class="chip" data-filter="exit" data-i18n="fltExit">EXIT NODES</div>
     </div>
+    <select id="lang-sel" class="lang-sel" aria-label="Language">
+      <option value="en">English</option>
+      <option value="zh">简体中文</option>
+      <option value="ja">日本語</option>
+      <option value="de">Deutsch</option>
+      <option value="fr">Français</option>
+      <option value="es">Español</option>
+    </select>
   </div>
 
   <!-- Node grid -->
@@ -411,7 +428,7 @@
 
 <!-- Offline / no-data full-screen blur -->
 <div class="offline-overlay" id="offline">
-  <div class="offline-msg"><span class="offline-dot"></span><span id="offline-text">连接中…</span></div>
+  <div class="offline-msg"><span class="offline-dot"></span><span id="offline-text">connecting…</span></div>
 </div>
 
 <script>
@@ -431,6 +448,173 @@ const OS_ICONS = {
 };
 
 // ------------------------------------------------------------------
+// i18n — 全部界面文案；缺词回退英文。带参数文案用 {n}/{x}/{date} 占位。
+// ------------------------------------------------------------------
+const I18N = {
+  en: {
+    statTotal: 'Total Nodes', statOnline: 'Online', statOffline: 'Offline',
+    statExit: 'Exit Nodes', statExpiring: 'Expiring Soon', statUpdates: 'Updates',
+    searchPh: 'search…', fltAll: 'ALL', fltOnline: 'ONLINE', fltOffline: 'OFFLINE', fltExit: 'EXIT NODES',
+    noMatch: '// NO NODES MATCH CURRENT FILTER',
+    connecting: 'connecting…', offNoData: 'Cannot reach node data',
+    offSourceErr: 'Data source error', offNotConnected: 'Not connected to a Tailscale data source',
+    offBackend: 'Cannot connect · backend not running or network down',
+    justNow: 'just now', secAgo: '{n}s ago', minAgo: '{n}m ago', hourAgo: '{n}h ago', dayAgo: '{n}d ago',
+    toastNew: 'Node joined: {x}', toastDown: 'Node offline: {x}', toastUp: 'Node recovered: {x}', toastGone: 'Node removed: {x}',
+    mConn: 'Conn', mLatency: 'Latency', mLastSeen: 'Last Seen',
+    updTitle: 'Update available', expTitle: 'Key expiring soon', updBadge: '⬆ update',
+    thisDevice: 'this device', expired: 'expired', expDays: '⏰ {n}d',
+    secIdentity: 'Identity', secConn: 'Connection', secRoutes: 'Routes / Key',
+    mStatus: 'Status', mUser: 'User', mSystem: 'System', mVersion: 'Version', mTags: 'Tags',
+    mPath: 'Path', mTraffic: 'Traffic', mHandshake: 'Last handshake', mLastOnline: 'Last online',
+    mRoutes: 'Exit/subnet routes', mKeyExpiry: 'Key expiry', mCreated: 'Created',
+    stOn: 'Online', stOff: 'Offline', onlineNow: 'online now',
+    neverExpires: 'never expires', inDays: 'in {n} days · {date}',
+    pendingApproval: ' (pending approval)', none: 'none', enabled: 'enabled', disabled: 'off',
+    updAvail: '↑ update available', derpLat: 'DERP Latency'
+  },
+  zh: {
+    statTotal: '节点总数', statOnline: '在线', statOffline: '离线',
+    statExit: '出口节点', statExpiring: '即将过期', statUpdates: '可升级',
+    searchPh: '搜索…', fltAll: '全部', fltOnline: '在线', fltOffline: '离线', fltExit: '出口节点',
+    noMatch: '// 没有匹配的节点',
+    connecting: '连接中…', offNoData: '无法连接到节点数据',
+    offSourceErr: '数据源错误', offNotConnected: '未连接到 Tailscale 数据源',
+    offBackend: '无法连接 · 后端未运行或网络中断',
+    justNow: '刚刚', secAgo: '{n} 秒前', minAgo: '{n} 分钟前', hourAgo: '{n} 小时前', dayAgo: '{n} 天前',
+    toastNew: '新节点上线：{x}', toastDown: '节点掉线：{x}', toastUp: '节点恢复：{x}', toastGone: '节点移除：{x}',
+    mConn: '连接', mLatency: '延迟', mLastSeen: '最后在线',
+    updTitle: '有可用更新', expTitle: '密钥将过期', updBadge: '⬆ 更新',
+    thisDevice: '本机', expired: '已过期', expDays: '⏰ {n}天',
+    secIdentity: '身份', secConn: '连接', secRoutes: '路由 / 密钥',
+    mStatus: '状态', mUser: '用户', mSystem: '系统', mVersion: '版本', mTags: '标签',
+    mPath: '路径', mTraffic: '流量', mHandshake: '最近握手', mLastOnline: '最后在线',
+    mRoutes: '出口/子网路由', mKeyExpiry: '密钥过期', mCreated: '创建时间',
+    stOn: '在线', stOff: '离线', onlineNow: '当前在线',
+    neverExpires: '永不过期', inDays: '{n} 天后 · {date}',
+    pendingApproval: '（待审批）', none: '无', enabled: '已开启', disabled: '关闭',
+    updAvail: '↑ 有更新', derpLat: 'DERP 延迟'
+  },
+  ja: {
+    statTotal: 'ノード総数', statOnline: 'オンライン', statOffline: 'オフライン',
+    statExit: 'Exit ノード', statExpiring: '期限切れ間近', statUpdates: '更新あり',
+    searchPh: '検索…', fltAll: 'すべて', fltOnline: 'オンライン', fltOffline: 'オフライン', fltExit: 'EXIT ノード',
+    noMatch: '// 一致するノードがありません',
+    connecting: '接続中…', offNoData: 'ノードデータに接続できません',
+    offSourceErr: 'データソースエラー', offNotConnected: 'Tailscale データソースに未接続',
+    offBackend: '接続不可 · バックエンド未起動またはネットワーク断',
+    justNow: 'たった今', secAgo: '{n} 秒前', minAgo: '{n} 分前', hourAgo: '{n} 時間前', dayAgo: '{n} 日前',
+    toastNew: '新ノード参加：{x}', toastDown: 'ノードオフライン：{x}', toastUp: 'ノード復帰：{x}', toastGone: 'ノード削除：{x}',
+    mConn: '接続', mLatency: '遅延', mLastSeen: '最終確認',
+    updTitle: '更新があります', expTitle: 'キーの期限が近い', updBadge: '⬆ 更新',
+    thisDevice: 'このデバイス', expired: '期限切れ', expDays: '⏰ {n}日',
+    secIdentity: '識別情報', secConn: '接続', secRoutes: 'ルート / キー',
+    mStatus: '状態', mUser: 'ユーザー', mSystem: 'システム', mVersion: 'バージョン', mTags: 'タグ',
+    mPath: '経路', mTraffic: 'トラフィック', mHandshake: '最終ハンドシェイク', mLastOnline: '最終オンライン',
+    mRoutes: 'Exit/サブネットルート', mKeyExpiry: 'キー期限', mCreated: '作成日',
+    stOn: 'オンライン', stOff: 'オフライン', onlineNow: '現在オンライン',
+    neverExpires: '無期限', inDays: '{n} 日後 · {date}',
+    pendingApproval: '（承認待ち）', none: 'なし', enabled: '有効', disabled: '無効',
+    updAvail: '↑ 更新あり', derpLat: 'DERP 遅延'
+  },
+  de: {
+    statTotal: 'Knoten gesamt', statOnline: 'Online', statOffline: 'Offline',
+    statExit: 'Exit-Knoten', statExpiring: 'Läuft bald ab', statUpdates: 'Updates',
+    searchPh: 'suchen…', fltAll: 'ALLE', fltOnline: 'ONLINE', fltOffline: 'OFFLINE', fltExit: 'EXIT-KNOTEN',
+    noMatch: '// KEINE PASSENDEN KNOTEN',
+    connecting: 'Verbinde…', offNoData: 'Knotendaten nicht erreichbar',
+    offSourceErr: 'Datenquellenfehler', offNotConnected: 'Keine Verbindung zur Tailscale-Datenquelle',
+    offBackend: 'Keine Verbindung · Backend läuft nicht oder Netzwerk getrennt',
+    justNow: 'gerade eben', secAgo: 'vor {n} s', minAgo: 'vor {n} min', hourAgo: 'vor {n} h', dayAgo: 'vor {n} T',
+    toastNew: 'Neuer Knoten: {x}', toastDown: 'Knoten offline: {x}', toastUp: 'Knoten wieder online: {x}', toastGone: 'Knoten entfernt: {x}',
+    mConn: 'Verbindung', mLatency: 'Latenz', mLastSeen: 'Zuletzt gesehen',
+    updTitle: 'Update verfügbar', expTitle: 'Schlüssel läuft bald ab', updBadge: '⬆ Update',
+    thisDevice: 'dieses Gerät', expired: 'abgelaufen', expDays: '⏰ {n} T',
+    secIdentity: 'Identität', secConn: 'Verbindung', secRoutes: 'Routen / Schlüssel',
+    mStatus: 'Status', mUser: 'Benutzer', mSystem: 'System', mVersion: 'Version', mTags: 'Tags',
+    mPath: 'Pfad', mTraffic: 'Datenverkehr', mHandshake: 'Letzter Handshake', mLastOnline: 'Zuletzt online',
+    mRoutes: 'Exit-/Subnetz-Routen', mKeyExpiry: 'Schlüsselablauf', mCreated: 'Erstellt',
+    stOn: 'Online', stOff: 'Offline', onlineNow: 'jetzt online',
+    neverExpires: 'läuft nie ab', inDays: 'in {n} Tagen · {date}',
+    pendingApproval: ' (Genehmigung ausstehend)', none: 'keine', enabled: 'aktiviert', disabled: 'aus',
+    updAvail: '↑ Update verfügbar', derpLat: 'DERP-Latenz'
+  },
+  fr: {
+    statTotal: 'Nœuds au total', statOnline: 'En ligne', statOffline: 'Hors ligne',
+    statExit: 'Nœuds de sortie', statExpiring: 'Expire bientôt', statUpdates: 'Mises à jour',
+    searchPh: 'rechercher…', fltAll: 'TOUS', fltOnline: 'EN LIGNE', fltOffline: 'HORS LIGNE', fltExit: 'NŒUDS DE SORTIE',
+    noMatch: '// AUCUN NŒUD CORRESPONDANT',
+    connecting: 'Connexion…', offNoData: 'Données des nœuds inaccessibles',
+    offSourceErr: 'Erreur de source de données', offNotConnected: 'Non connecté à une source de données Tailscale',
+    offBackend: 'Connexion impossible · backend arrêté ou réseau coupé',
+    justNow: "à l'instant", secAgo: 'il y a {n} s', minAgo: 'il y a {n} min', hourAgo: 'il y a {n} h', dayAgo: 'il y a {n} j',
+    toastNew: 'Nouveau nœud : {x}', toastDown: 'Nœud hors ligne : {x}', toastUp: 'Nœud rétabli : {x}', toastGone: 'Nœud supprimé : {x}',
+    mConn: 'Connexion', mLatency: 'Latence', mLastSeen: 'Dernière activité',
+    updTitle: 'Mise à jour disponible', expTitle: 'La clé expire bientôt', updBadge: '⬆ màj',
+    thisDevice: 'cet appareil', expired: 'expirée', expDays: '⏰ {n} j',
+    secIdentity: 'Identité', secConn: 'Connexion', secRoutes: 'Routes / Clé',
+    mStatus: 'État', mUser: 'Utilisateur', mSystem: 'Système', mVersion: 'Version', mTags: 'Tags',
+    mPath: 'Chemin', mTraffic: 'Trafic', mHandshake: 'Dernier handshake', mLastOnline: 'Dernière connexion',
+    mRoutes: 'Routes de sortie/sous-réseau', mKeyExpiry: 'Expiration de la clé', mCreated: 'Créé le',
+    stOn: 'En ligne', stOff: 'Hors ligne', onlineNow: 'en ligne',
+    neverExpires: "n'expire jamais", inDays: 'dans {n} jours · {date}',
+    pendingApproval: " (en attente d'approbation)", none: 'aucune', enabled: 'activé', disabled: 'désactivé',
+    updAvail: '↑ mise à jour dispo', derpLat: 'Latence DERP'
+  },
+  es: {
+    statTotal: 'Nodos en total', statOnline: 'En línea', statOffline: 'Desconectados',
+    statExit: 'Nodos de salida', statExpiring: 'Caducan pronto', statUpdates: 'Actualizaciones',
+    searchPh: 'buscar…', fltAll: 'TODOS', fltOnline: 'EN LÍNEA', fltOffline: 'DESCONECTADOS', fltExit: 'NODOS DE SALIDA',
+    noMatch: '// NINGÚN NODO COINCIDE',
+    connecting: 'Conectando…', offNoData: 'No se puede acceder a los datos de nodos',
+    offSourceErr: 'Error de la fuente de datos', offNotConnected: 'Sin conexión a una fuente de datos de Tailscale',
+    offBackend: 'Sin conexión · backend parado o red caída',
+    justNow: 'ahora mismo', secAgo: 'hace {n} s', minAgo: 'hace {n} min', hourAgo: 'hace {n} h', dayAgo: 'hace {n} d',
+    toastNew: 'Nuevo nodo: {x}', toastDown: 'Nodo desconectado: {x}', toastUp: 'Nodo recuperado: {x}', toastGone: 'Nodo eliminado: {x}',
+    mConn: 'Conexión', mLatency: 'Latencia', mLastSeen: 'Última vez',
+    updTitle: 'Actualización disponible', expTitle: 'La clave caduca pronto', updBadge: '⬆ act.',
+    thisDevice: 'este dispositivo', expired: 'caducada', expDays: '⏰ {n} d',
+    secIdentity: 'Identidad', secConn: 'Conexión', secRoutes: 'Rutas / Clave',
+    mStatus: 'Estado', mUser: 'Usuario', mSystem: 'Sistema', mVersion: 'Versión', mTags: 'Etiquetas',
+    mPath: 'Ruta', mTraffic: 'Tráfico', mHandshake: 'Último handshake', mLastOnline: 'Última conexión',
+    mRoutes: 'Rutas de salida/subred', mKeyExpiry: 'Caducidad de la clave', mCreated: 'Creado',
+    stOn: 'En línea', stOff: 'Desconectado', onlineNow: 'en línea ahora',
+    neverExpires: 'nunca caduca', inDays: 'en {n} días · {date}',
+    pendingApproval: ' (pendiente de aprobación)', none: 'ninguna', enabled: 'activado', disabled: 'desactivado',
+    updAvail: '↑ actualización', derpLat: 'Latencia DERP'
+  }
+};
+const HTML_LANG = { en: 'en', zh: 'zh-CN', ja: 'ja', de: 'de', fr: 'fr', es: 'es' };
+
+let lang = localStorage.getItem('lang') || 'en';
+if (!I18N[lang]) lang = 'en';
+
+function t(key, vars) {
+  let s = I18N[lang][key];
+  if (s == null) s = I18N.en[key];
+  if (s == null) return key;
+  if (vars) for (const k in vars) s = s.split('{' + k + '}').join(vars[k]);
+  return s;
+}
+
+// 静态 HTML 文案（统计标签/筛选按钮/搜索占位符）+ <html lang>
+function applyStatic() {
+  document.documentElement.lang = HTML_LANG[lang];
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.getElementById('search').placeholder = t('searchPh');
+}
+
+function setLang(l) {
+  if (!I18N[l]) l = 'en';
+  lang = l;
+  localStorage.setItem('lang', l);
+  applyStatic();
+  render();
+  if (openIp) refreshModal();
+  if (lastOffline) showOffline(lastOffline.key, lastOffline.detail);
+}
+
+// ------------------------------------------------------------------
 // State
 // ------------------------------------------------------------------
 let nodes = [];
@@ -438,25 +622,26 @@ let mode = 'offline';              // 'live' | 'offline'
 let activeFilter = 'all';
 let searchTerm = '';
 let openIp = null;                 // 当前打开详情弹窗的节点 IP
+let lastOffline = null;            // 当前离线遮罩文案 {key, detail}，切语言时重新翻译
 
 // ------------------------------------------------------------------
 // Helpers
 // ------------------------------------------------------------------
 function fmtLastSeen(val) {
-  if (val === 0) return 'just now';
-  if (val == null) return 'just now';
+  if (val === 0) return t('justNow');
+  if (val == null) return t('justNow');
   let sec;
   if (typeof val === 'number') {
     sec = val;
   } else {
-    const t = new Date(val).getTime();
-    if (isNaN(t)) return String(val);
-    sec = Math.max(0, Math.floor((Date.now() - t) / 1000));
+    const ts = new Date(val).getTime();
+    if (isNaN(ts)) return String(val);
+    sec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
   }
-  if (sec < 60) return sec + 's ago';
-  if (sec < 3600) return Math.floor(sec / 60) + 'm ago';
-  if (sec < 86400) return Math.floor(sec / 3600) + 'h ago';
-  return Math.floor(sec / 86400) + 'd ago';
+  if (sec < 60) return t('secAgo', { n: sec });
+  if (sec < 3600) return t('minAgo', { n: Math.floor(sec / 60) });
+  if (sec < 86400) return t('hourAgo', { n: Math.floor(sec / 3600) });
+  return t('dayAgo', { n: Math.floor(sec / 86400) });
 }
 
 function latClass(ms) {
@@ -520,8 +705,8 @@ function expiryBadge(n) {
   if (!n || n.keyExpiryDisabled || !n.expires) return null;
   const d = daysUntil(n.expires);
   if (d == null) return null;
-  if (d < 0) return { text: 'expired', level: 'danger' };
-  if (d <= 7) return { text: '⏰ ' + Math.max(1, Math.ceil(d)) + 'd', level: d <= 3 ? 'danger' : 'warn' };
+  if (d < 0) return { text: t('expired'), level: 'danger' };
+  if (d <= 7) return { text: t('expDays', { n: Math.max(1, Math.ceil(d)) }), level: d <= 3 ? 'danger' : 'warn' };
   return null;
 }
 
@@ -563,17 +748,17 @@ function detectChanges() {
     seen[n.ip] = true;
     const prev = prevStatus[n.ip];
     if (statusInit) {
-      if (prev === undefined) toast('新节点上线：' + n.host, 'ok');
+      if (prev === undefined) toast(t('toastNew', { x: n.host }), 'ok');
       else if (prev !== n.status) {
-        if (n.status === 'offline') toast('节点掉线：' + n.host, 'danger');
-        else toast('节点恢复：' + n.host, 'ok');
+        if (n.status === 'offline') toast(t('toastDown', { x: n.host }), 'danger');
+        else toast(t('toastUp', { x: n.host }), 'ok');
       }
     }
     prevStatus[n.ip] = n.status;
   });
   if (statusInit) {
     Object.keys(prevStatus).forEach(ip => {
-      if (!seen[ip]) { toast('节点移除：' + ip, 'warn'); delete prevStatus[ip]; }
+      if (!seen[ip]) { toast(t('toastGone', { x: ip }), 'warn'); delete prevStatus[ip]; }
     });
   }
   statusInit = true;
@@ -621,7 +806,7 @@ function renderGrid() {
   const list = nodes.filter(n => matchesFilter(n) && matchesSearch(n));
 
   if (list.length === 0) {
-    grid.innerHTML = '<div class="empty">// NO NODES MATCH CURRENT FILTER</div>';
+    grid.innerHTML = '<div class="empty">' + escapeHtml(t('noMatch')) + '</div>';
     return;
   }
 
@@ -642,7 +827,7 @@ function renderGrid() {
       if (n.connDetail) connDetail = 'via ' + escapeHtml(String(n.connDetail).toUpperCase());
     } else if (n.conn === 'local') {
       connMain = '<span class="conn-local">◉ local</span>';
-      connDetail = 'this device';
+      connDetail = escapeHtml(t('thisDevice'));
     } else {
       connMain = '<span class="muted">n/a</span>';
     }
@@ -661,8 +846,8 @@ function renderGrid() {
     // mini badges: 可升级 / 密钥即将过期
     const eb = expiryBadge(n);
     const miniBadges =
-      (n.updateAvailable ? '<span class="mini-badge upd" title="有可用更新">⬆ update</span>' : '') +
-      (eb ? `<span class="mini-badge ${eb.level}" title="密钥将过期">${eb.text}</span>` : '');
+      (n.updateAvailable ? `<span class="mini-badge upd" title="${escapeHtml(t('updTitle'))}">${escapeHtml(t('updBadge'))}</span>` : '') +
+      (eb ? `<span class="mini-badge ${eb.level}" title="${escapeHtml(t('expTitle'))}">${eb.text}</span>` : '');
 
     // traffic (rx/tx) — 有数据才显示
     const trafficHtml = (n.rx != null || n.tx != null)
@@ -682,7 +867,7 @@ function renderGrid() {
             </div>
           </div>
           <div class="node-badges">
-            <div class="badge ${on ? 'on' : 'off'}" title="${on ? 'online' : 'offline'}"><span class="d" style="--pulse-offset:${pulseOffset(n.ip, 1.8)}"></span></div>
+            <div class="badge ${on ? 'on' : 'off'}" title="${escapeHtml(on ? t('stOn') : t('stOff'))}"><span class="d" style="--pulse-offset:${pulseOffset(n.ip, 1.8)}"></span></div>
             ${miniBadges}
           </div>
         </div>
@@ -693,17 +878,17 @@ function renderGrid() {
 
         <div class="metrics">
           <div class="metric"${connTitle}>
-            <div class="k">Conn</div>
+            <div class="k">${escapeHtml(t('mConn'))}</div>
             <div class="v">${connMain}</div>
             ${connDetail ? `<div class="detail">${connDetail}</div>` : ''}
           </div>
           <div class="metric">
-            <div class="k">Latency</div>
+            <div class="k">${escapeHtml(t('mLatency'))}</div>
             <div class="v">${latHtml}</div>
             ${sparkHtml}
           </div>
           <div class="metric">
-            <div class="k">Last Seen</div>
+            <div class="k">${escapeHtml(t('mLastSeen'))}</div>
             <div class="v">${fmtLastSeen(n.lastSeen)}</div>
           </div>
         </div>
@@ -725,12 +910,12 @@ function modalHtml(n) {
 
   // 密钥过期
   let keyLine;
-  if (n.keyExpiryDisabled) keyLine = '<span class="muted">永不过期</span>';
+  if (n.keyExpiryDisabled) keyLine = '<span class="muted">' + escapeHtml(t('neverExpires')) + '</span>';
   else if (n.expires) {
     const d = daysUntil(n.expires);
     const cls = d == null ? '' : (d <= 3 ? 'lat-bad' : d <= 7 ? 'lat-mid' : '');
     const txt = d == null ? escapeHtml(n.expires)
-      : d < 0 ? '已过期' : Math.ceil(d) + ' 天后 · ' + String(n.expires).slice(0, 10);
+      : d < 0 ? escapeHtml(t('expired')) : escapeHtml(t('inDays', { n: Math.ceil(d), date: String(n.expires).slice(0, 10) }));
     keyLine = `<span class="${cls}">${txt}</span>`;
   } else keyLine = '<span class="muted">—</span>';
 
@@ -738,7 +923,7 @@ function modalHtml(n) {
   let connLine = '<span class="muted">n/a</span>';
   if (n.conn === 'direct') connLine = '<span class="conn-direct">direct</span> ' + blur(escapeHtml(n.connDetail || ''));
   else if (n.conn === 'relay') connLine = '<span class="conn-relay">relay</span> via ' + escapeHtml(String(n.connDetail || '').toUpperCase());
-  else if (n.conn === 'local') connLine = '<span class="conn-local">local · this device</span>';
+  else if (n.conn === 'local') connLine = '<span class="conn-local">local · ' + escapeHtml(t('thisDevice')) + '</span>';
 
   // 延迟 + sparkline
   const hist = LAT_HISTORY[n.ip] || [];
@@ -754,20 +939,20 @@ function modalHtml(n) {
   const routesLine = adv.length
     ? adv.map(r => {
         const active = enb.indexOf(r) >= 0;
-        return blur(`<span class="${active ? 'conn-direct' : 'muted'}">${escapeHtml(r)}${active ? ' ✓' : ' (待审批)'}</span>`);
+        return blur(`<span class="${active ? 'conn-direct' : 'muted'}">${escapeHtml(r)}${active ? ' ✓' : escapeHtml(t('pendingApproval'))}</span>`);
       }).join('<br>')
-    : '<span class="muted">无</span>';
+    : '<span class="muted">' + escapeHtml(t('none')) + '</span>';
 
   // DERP 延迟
   const derp = n.derp || [];
   const derpBlock = derp.length
-    ? `<div class="m-section"><h4>DERP 延迟</h4>` +
+    ? `<div class="m-section"><h4>${escapeHtml(t('derpLat'))}</h4>` +
       derp.map(r => `<div class="derp-row"><span class="${r.preferred ? 'pref' : ''}">${escapeHtml(r.region)}${r.preferred ? ' ★' : ''}</span><span>${r.ms} ms</span></div>`).join('') +
       `</div>`
     : '';
 
   const osStr = escapeHtml(n.os) + (n.distro ? ' · ' + escapeHtml(n.distro) : '');
-  const verStr = escapeHtml(n.version || '?') + (n.updateAvailable ? ' <span class="conn-relay">↑ 有更新</span>' : '');
+  const verStr = escapeHtml(n.version || '?') + (n.updateAvailable ? ' <span class="conn-relay">' + escapeHtml(t('updAvail')) + '</span>' : '');
 
   return `
     <div class="modal-head">
@@ -778,29 +963,29 @@ function modalHtml(n) {
       <button class="modal-close" onclick="closeModal()" aria-label="close">✕</button>
     </div>
 
-    <div class="m-section"><h4>身份</h4>
-      ${mrow('状态', `<span class="${on ? 'conn-direct' : 'lat-bad'}">${on ? '在线' : '离线'}</span>`)}
+    <div class="m-section"><h4>${escapeHtml(t('secIdentity'))}</h4>
+      ${mrow(t('mStatus'), `<span class="${on ? 'conn-direct' : 'lat-bad'}">${escapeHtml(on ? t('stOn') : t('stOff'))}</span>`)}
       ${mrow('IPv4', blur(escapeHtml(n.ip)))}
       ${mrow('IPv6', n.ipv6 ? blur(escapeHtml(n.ipv6)) : null)}
-      ${mrow('用户', n.user ? blur(escapeHtml(n.user)) : null)}
-      ${mrow('系统', blur(osStr))}
-      ${mrow('版本', blur(verStr))}
-      ${mrow('标签', (n.tags && n.tags.length) ? blur(n.tags.map(escapeHtml).join(', ')) : null)}
+      ${mrow(t('mUser'), n.user ? blur(escapeHtml(n.user)) : null)}
+      ${mrow(t('mSystem'), blur(osStr))}
+      ${mrow(t('mVersion'), blur(verStr))}
+      ${mrow(t('mTags'), (n.tags && n.tags.length) ? blur(n.tags.map(escapeHtml).join(', ')) : null)}
     </div>
 
-    <div class="m-section"><h4>连接</h4>
-      ${mrow('路径', connLine)}
-      ${mrow('延迟', latLine)}
-      ${mrow('流量', (n.rx != null || n.tx != null) ? `↓ ${fmtBytes(n.rx)}   ↑ ${fmtBytes(n.tx)}` : null)}
-      ${mrow('最近握手', n.handshake ? fmtLastSeen(n.handshake) : null)}
-      ${mrow('最后在线', on ? '当前在线' : fmtLastSeen(n.lastSeen))}
+    <div class="m-section"><h4>${escapeHtml(t('secConn'))}</h4>
+      ${mrow(t('mPath'), connLine)}
+      ${mrow(t('mLatency'), latLine)}
+      ${mrow(t('mTraffic'), (n.rx != null || n.tx != null) ? `↓ ${fmtBytes(n.rx)}   ↑ ${fmtBytes(n.tx)}` : null)}
+      ${mrow(t('mHandshake'), n.handshake ? fmtLastSeen(n.handshake) : null)}
+      ${mrow(t('mLastOnline'), on ? escapeHtml(t('onlineNow')) : fmtLastSeen(n.lastSeen))}
     </div>
 
-    <div class="m-section"><h4>路由 / 密钥</h4>
-      ${mrow('出口/子网路由', routesLine)}
-      ${mrow('Tailscale SSH', n.sshEnabled ? '<span class="conn-direct">已开启</span>' : '<span class="muted">关闭</span>')}
-      ${mrow('密钥过期', keyLine)}
-      ${mrow('创建时间', n.created ? escapeHtml(String(n.created).slice(0, 10)) : null)}
+    <div class="m-section"><h4>${escapeHtml(t('secRoutes'))}</h4>
+      ${mrow(t('mRoutes'), routesLine)}
+      ${mrow('Tailscale SSH', n.sshEnabled ? '<span class="conn-direct">' + escapeHtml(t('enabled')) + '</span>' : '<span class="muted">' + escapeHtml(t('disabled')) + '</span>')}
+      ${mrow(t('mKeyExpiry'), keyLine)}
+      ${mrow(t('mCreated'), n.created ? escapeHtml(String(n.created).slice(0, 10)) : null)}
     </div>
     ${derpBlock}`;
 }
@@ -834,12 +1019,16 @@ function setLive() {
 }
 
 // 断网 / 无数据：整屏模糊 + 中间一行字（不再显示假数据）
-function showOffline(text) {
+// key 为 I18N 词条名，detail（可选）原样追加，切语言时可重新翻译
+function showOffline(key, detail) {
   mode = 'offline';
-  document.getElementById('offline-text').textContent = text || '无法连接到节点数据';
+  lastOffline = { key: key || 'offNoData', detail: detail };
+  document.getElementById('offline-text').textContent =
+    t(lastOffline.key) + (detail ? ' · ' + detail : '');
   document.getElementById('offline').classList.add('show');
 }
 function hideOffline() {
+  lastOffline = null;
   document.getElementById('offline').classList.remove('show');
 }
 
@@ -869,12 +1058,12 @@ async function loadNodes() {
     }
 
     // 后端在线但没有真实数据（未配置 key / API 报错）→ 只显示离线遮罩
-    if (data.source === 'error') showOffline('数据源错误 · ' + (data.error || 'unknown'));
-    else showOffline('未连接到 Tailscale 数据源');
+    if (data.source === 'error') showOffline('offSourceErr', data.error || 'unknown');
+    else showOffline('offNotConnected');
     return false;
   } catch (e) {
     // 以 file:// 打开、后端未启动、或网络中断
-    showOffline('无法连接 · 后端未运行或网络中断');
+    showOffline('offBackend');
     return false;
   }
 }
@@ -910,10 +1099,16 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && openIp) closeModal();
 });
 
+// 语言切换
+const langSel = document.getElementById('lang-sel');
+langSel.value = lang;
+langSel.addEventListener('change', e => setLang(e.target.value));
+
 // ------------------------------------------------------------------
 // Init
 // ------------------------------------------------------------------
-showOffline('连接中…');
+applyStatic();
+showOffline('connecting');
 loadNodes();
 
 // 每 8s 拉取一次后端；断网时持续重试，恢复后自动切回实时。

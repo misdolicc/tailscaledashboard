@@ -100,6 +100,32 @@ namespace TsWidget
         string iniPath;
         ToolStripMenuItem miTop, miPin, miPrivacy, miAlias, miPanel;
 
+        // ---- 界面语言（默认英语，存 widget.ini lang=；切换时整体重建菜单）----
+        static readonly string[] LangCodes = { "en", "zh", "ja", "de", "fr", "es" };
+        static readonly string[] LangNames = { "English", "简体中文", "日本語", "Deutsch", "Français", "Español" };
+        string uiLang = "en";
+        static readonly Dictionary<string, string[]> L = new Dictionary<string, string[]>
+        {
+            //           en                      zh              ja                        de                        fr                            es
+            { "top",     new[] { "Always on top", "总在最前", "常に手前に表示", "Immer im Vordergrund", "Toujours au premier plan", "Siempre visible" } },
+            { "pin",     new[] { "Pin to desktop", "钉在桌面", "デスクトップに固定", "Auf Desktop anheften", "Épingler au bureau", "Fijar al escritorio" } },
+            { "privacy", new[] { "Privacy mode", "隐私模式", "プライバシーモード", "Privatsphäre-Modus", "Mode confidentialité", "Modo privado" } },
+            { "alias",   new[] { "Show device aliases", "显示设备别名", "デバイス別名を表示", "Gerätealias anzeigen", "Afficher les alias", "Mostrar alias" } },
+            { "alpha",   new[] { "Background opacity", "背景不透明度", "背景の不透明度", "Hintergrund-Deckkraft", "Opacité du fond", "Opacidad del fondo" } },
+            { "refresh", new[] { "Refresh now", "立即刷新", "今すぐ更新", "Jetzt aktualisieren", "Actualiser", "Actualizar ahora" } },
+            { "panel",   new[] { "Open control panel", "打开控制面板", "コントロールパネルを開く", "Bedienpanel öffnen", "Ouvrir le panneau", "Abrir panel de control" } },
+            { "language",new[] { "Language", "语言", "言語", "Sprache", "Langue", "Idioma" } },
+            { "exit",    new[] { "Exit", "退出", "終了", "Beenden", "Quitter", "Salir" } },
+            { "nodata",  new[] { "— no data —", "— 无数据 —", "— データなし —", "— keine Daten —", "— aucune donnée —", "— sin datos —" } },
+        };
+        string T(string key)
+        {
+            int i = Array.IndexOf(LangCodes, uiLang);
+            if (i < 0) i = 0;
+            string[] arr;
+            return L.TryGetValue(key, out arr) ? arr[i] : key;
+        }
+
         public WidgetForm()
         {
             PanelServer.LoadEnv();
@@ -290,7 +316,7 @@ namespace TsWidget
                     sf.Alignment = StringAlignment.Center;
                     sf.LineAlignment = StringAlignment.Center;
                     using (SolidBrush b = new SolidBrush(ColDim))
-                        g.DrawString("— 无数据 —", fMain, b, new RectangleF(0, y, w, RowH), sf);
+                        g.DrawString(T("nodata"), fMain, b, new RectangleF(0, y, w, RowH), sf);
                 }
                 y += RowH;
             }
@@ -434,7 +460,7 @@ namespace TsWidget
         void BuildMenu()
         {
             ContextMenuStrip m = new ContextMenuStrip();
-            miTop = new ToolStripMenuItem("总在最前");
+            miTop = new ToolStripMenuItem(T("top"));
             miTop.Checked = TopMost;
             miTop.Click += delegate
             {
@@ -444,7 +470,7 @@ namespace TsWidget
                 SaveIni();
             };
 
-            miPin = new ToolStripMenuItem("钉在桌面");   // 常驻所有窗口之下
+            miPin = new ToolStripMenuItem(T("pin"));   // 常驻所有窗口之下
             miPin.Checked = pinned;
             miPin.Click += delegate
             {
@@ -458,16 +484,16 @@ namespace TsWidget
                 SaveIni();
             };
 
-            miPrivacy = new ToolStripMenuItem("隐私模式"); // 隐私模式
+            miPrivacy = new ToolStripMenuItem(T("privacy"));
             miPrivacy.Checked = privacy;
             miPrivacy.Click += delegate { privacy = !privacy; miPrivacy.Checked = privacy; Redraw(); SaveIni(); };
 
-            miAlias = new ToolStripMenuItem("显示设备别名"); // 显示管理后台的机器名而非主机名
+            miAlias = new ToolStripMenuItem(T("alias")); // 显示管理后台的机器名而非主机名
             miAlias.Checked = showAlias;
             miAlias.Click += delegate { showAlias = !showAlias; miAlias.Checked = showAlias; Redraw(); SaveIni(); };
 
             // 背景不透明度：仅底色变透明，文字/图形始终清晰
-            ToolStripMenuItem miAlpha = new ToolStripMenuItem("背景不透明度");
+            ToolStripMenuItem miAlpha = new ToolStripMenuItem(T("alpha"));
             int[] alphaPresets = new int[] { 100, 80, 60, 40, 20 };
             for (int i = 0; i < alphaPresets.Length; i++)
             {
@@ -488,10 +514,21 @@ namespace TsWidget
                 miAlpha.DropDownItems.Add(it);
             }
 
-            ToolStripMenuItem miRefresh = new ToolStripMenuItem("立即刷新"); // 立即刷新
+            // 语言子菜单：选项显示各语言自名，切换后整体重建菜单
+            ToolStripMenuItem miLang = new ToolStripMenuItem(T("language"));
+            for (int li = 0; li < LangCodes.Length; li++)
+            {
+                string code = LangCodes[li];
+                ToolStripMenuItem it = new ToolStripMenuItem(LangNames[li]);
+                it.Checked = uiLang == code;
+                it.Click += delegate { uiLang = code; SaveIni(); BuildMenu(); Redraw(); };
+                miLang.DropDownItems.Add(it);
+            }
+
+            ToolStripMenuItem miRefresh = new ToolStripMenuItem(T("refresh"));
             miRefresh.Click += delegate { FetchAsync(); };
 
-            miPanel = new ToolStripMenuItem("打开控制面板"); // 勾选=内置后端运行中
+            miPanel = new ToolStripMenuItem(T("panel")); // 勾选=内置后端运行中
             miPanel.Checked = panelOn;
             miPanel.Click += delegate
             {
@@ -512,7 +549,7 @@ namespace TsWidget
                 }
             };
 
-            ToolStripMenuItem miExit = new ToolStripMenuItem("退出"); // 退出
+            ToolStripMenuItem miExit = new ToolStripMenuItem(T("exit"));
             miExit.Click += delegate { Close(); };
 
             m.Items.Add(miTop);
@@ -520,6 +557,7 @@ namespace TsWidget
             m.Items.Add(miPrivacy);
             m.Items.Add(miAlias);
             m.Items.Add(miAlpha);
+            m.Items.Add(miLang);
             m.Items.Add(new ToolStripSeparator());
             m.Items.Add(miRefresh);
             m.Items.Add(miPanel);
@@ -551,6 +589,7 @@ namespace TsWidget
                         else if (k == "privacy") privacy = v == "1";
                         else if (k == "alias") showAlias = v == "1";
                         else if (k == "panel") panelOn = v == "1";
+                        else if (k == "lang") { if (Array.IndexOf(LangCodes, v) >= 0) uiLang = v; }
                         else if (k == "bgalpha")
                         {
                             int a;
@@ -569,9 +608,9 @@ namespace TsWidget
             try
             {
                 File.WriteAllText(iniPath, string.Format(
-                    "x={0}\r\ny={1}\r\ntopmost={2}\r\npin={3}\r\nprivacy={4}\r\nalias={5}\r\npanel={6}\r\nbgalpha={7}\r\n",
+                    "x={0}\r\ny={1}\r\ntopmost={2}\r\npin={3}\r\nprivacy={4}\r\nalias={5}\r\npanel={6}\r\nbgalpha={7}\r\nlang={8}\r\n",
                     Location.X, Location.Y, TopMost ? 1 : 0, pinned ? 1 : 0, privacy ? 1 : 0,
-                    showAlias ? 1 : 0, panelOn ? 1 : 0, bgAlphaPct));
+                    showAlias ? 1 : 0, panelOn ? 1 : 0, bgAlphaPct, uiLang));
             }
             catch { }
         }

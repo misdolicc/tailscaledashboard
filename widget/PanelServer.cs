@@ -297,7 +297,7 @@ namespace TsWidget
                 else
                 {
                     resp["source"] = "error";
-                    resp["error"] = "未配置 TS_API_KEY，且本机无可用的 tailscale CLI";
+                    resp["error"] = "TS_API_KEY not set and no usable tailscale CLI found";
                 }
             }
             return ser.Serialize(resp);
