@@ -3,14 +3,14 @@
 // ------------------------------------------------------------------
 // 职责与 server.py 对齐：
 //   /            -> index.html（磁盘副本优先，其次编译内嵌资源）
-//   /api/nodes   -> 归一化节点列表，source 三选一自动降级：
+//   /api/nodes   -> 归一化节点列表，source 二选一自动降级：
 //       live  : Admin API devices?fields=all + 本机 CLI 叠加 direct/relay
 //       local : 无 API Key 时仅用本机 tailscale status --json
-//       mock  : 都不可用时前端回退内置演示数据
+//       都不可用时返回 source=error，前端显示离线遮罩
 //
 // 差异（有意为之）：
 //   - 绑定 127.0.0.1 而非 0.0.0.0：仅本机访问，避免防火墙弹窗
-//   - 不支持 TS_CA_BUNDLE / TS_LOCAL / TS_TAILSCALE_BIN（需要请用 server.py）
+//   - 不支持 TS_CA_BUNDLE / TS_LOCAL / TS_TAILSCALE_BIN（需要请用 archive/server.py）
 // ==================================================================
 using System;
 using System.Collections.Generic;
@@ -296,9 +296,7 @@ namespace TsWidget
                 }
                 else
                 {
-                    resp["source"] = "mock";
-                    resp["tailnet"] = tailnet;
-                    resp["nodes"] = new object[0];
+                    resp["source"] = "error";
                     resp["error"] = "未配置 TS_API_KEY，且本机无可用的 tailscale CLI";
                 }
             }

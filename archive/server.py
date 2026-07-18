@@ -4,10 +4,10 @@ Tailscale Node Monitor — 零依赖 Python 后端代理
 ================================================
 职责：
   1. 提供静态前端 (index.html)
-  2. /api/nodes  ->  归一化的节点列表，数据来源三选一（自动降级）：
+  2. /api/nodes  ->  归一化的节点列表，数据来源二选一（自动降级）：
        - live : Admin API 设备列表 + 本机 `tailscale status --json` 叠加真实 direct/relay
        - local: 无 API Key 时，仅用本机 `tailscale status --json`
-       - mock : 两者都不可用时，前端回退内置演示数据
+       两者都不可用时返回 source=error，前端显示离线遮罩
 
 只用 Python 标准库，无需 pip install。
 
@@ -429,13 +429,13 @@ def fetch_nodes():
 
 
 def compute_nodes():
-    """返回 (source, nodes)。有 API Key 用 Admin API(+本机路径叠加)；否则退回纯本机；再否则 None。"""
+    """返回 (source, nodes)。有 API Key 用 Admin API(+本机路径叠加)；否则退回纯本机；再否则 ("error", None)。"""
     if API_KEY:
         return "live", fetch_nodes()
     local = build_from_local()
     if local is not None:
         return "local", local
-    return "mock", None
+    return "error", None
 
 
 def get_cached():
@@ -493,9 +493,7 @@ class Handler(BaseHTTPRequestHandler):
             source, nodes = get_cached()
             if nodes is None:
                 self._json(200, {
-                    "source": "mock",
-                    "tailnet": TAILNET,
-                    "nodes": [],
+                    "source": "error",
                     "error": "未配置 TS_API_KEY，且本机无可用的 tailscale CLI",
                 })
                 return
@@ -548,7 +546,7 @@ def main():
     elif ts_bin:
         mode = "local (tailscale CLI only)"
     else:
-        mode = "mock (frontend demo data)"
+        mode = "unavailable (no API key, no tailscale CLI)"
     print("=" * 52)
     print("  TAILSCALE NODE MONITOR - backend proxy")
     print("=" * 52)

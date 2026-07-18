@@ -4,6 +4,6 @@
 # Python 运行产物
 __pycache__/
 
-# widget 编译产物与运行时状态
-widget/*.exe
-widget/*.ini
+# 编译产物与运行时状态（widget/ 与 archive/）
+*.exe
+*.ini

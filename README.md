@@ -3,7 +3,8 @@
 简洁科幻风格的 Tailscale 节点监控看板（深空蓝紫配色，灵感取自 deepskynorth.com）。
 
 - `index.html` — 纯前端看板。由后端托管以显示真实数据；无后端/断网时只显示整屏模糊 + 离线提示。
-- `server.py` — 零依赖 Python 后端代理，托管前端并汇总节点数据（API Key 只留在服务器端，不暴露给浏览器）。
+- `widget/` — 桌面悬浮小组件 NodeWidget，**内置控制面板后端**（托管前端并汇总节点数据，API Key 只留在本机 `.env`，不暴露给浏览器）。
+- `archive/` — 存档：Python 版后端 `server.py`、独立 AI 状态小卡片 AiWidget（不再维护，详见 `archive/README.md`）。
 
 ### 看板功能
 
@@ -50,11 +51,9 @@ NodeWidget.exe   # 运行
    cp .env.example .env      # Windows PowerShell: Copy-Item .env.example .env
    ```
    编辑 `.env`，至少填 `TS_API_KEY`（`TS_TAILNET` 可留 `-`）。
-3. 启动后端：
-   ```
-   python server.py
-   ```
-4. 浏览器打开 <http://localhost:8787>，右上角变为 `LIVE · TAILSCALE API`。
+3. 启动后端：运行 `widget\NodeWidget.exe`，右键菜单勾选「打开控制面板」（内置后端，绑定 127.0.0.1 仅本机访问）。
+   需要局域网访问或 `TS_CA_BUNDLE` 等高级配置时，用存档的 Python 版：`python archive\server.py`（绑定 0.0.0.0；需先把 `index.html` 复制到 `archive\`）。
+4. 浏览器打开 <http://localhost:8787>。
 
 ## 配置项
 
@@ -65,7 +64,7 @@ NodeWidget.exe   # 运行
 | `PORT` | 监听端口 | `8787` |
 | `TS_DETECT_EXIT` | 检测出口节点（读取 `advertisedRoutes`，无额外请求） | `1` |
 | `TS_CACHE_TTL` | `/api/nodes` 缓存秒数 | `5` |
-| `TS_CA_BUNDLE` | 自定义/企业根证书 PEM 路径（TLS 拦截代理环境用） | — |
+| `TS_CA_BUNDLE` | 自定义/企业根证书 PEM 路径（TLS 拦截代理环境用，仅 `archive/server.py` 支持） | — |
 | `TS_INSECURE` | `1` 关闭 TLS 校验，仅调试用（不安全） | `0` |
 
 ## 说明 / 已知限制
@@ -74,9 +73,8 @@ NodeWidget.exe   # 运行
 - **连接方式 (Conn)**：来自本机 `tailscale status --json`，是**本机到该节点**的路径视角（换一台机器运行结果会不同）。未接入本机 CLI 时显示 `n/a`。
 - API Key 仅保存在后端 `.env`，请勿提交到版本库、勿写进前端。
 - **online 判定**：优先用 `connectedToControl`，其次 `online`，兜底用 `lastSeen` 新鲜度（5 分钟内）。
-- **TLS 拦截环境**：若公司网络有 HTTPS 检查代理，`python server.py` 可能报 `CERTIFICATE_VERIFY_FAILED`。
-  正确做法是用 `TS_CA_BUNDLE` 指向该代理的根证书；实在不行才用 `TS_INSECURE=1`（仅调试）。
-  普通网络下直接 `python server.py` 即可正常校验。
+- **TLS 拦截环境**：内置后端走 Windows 系统证书库，代理根证书装入系统后即可正常校验。
+  存档的 Python 版可能报 `CERTIFICATE_VERIFY_FAILED`，用 `TS_CA_BUNDLE` 指向代理根证书；实在不行才用 `TS_INSECURE=1`（仅调试）。
 
 ## 数据接口
 
@@ -101,4 +99,4 @@ NodeWidget.exe   # 运行
   ]
 }
 ```
-`source` 可能为 `live`（真实数据）、`mock`（未配置 Key）、`error`（API 报错）。
+`source` 可能为 `live`（真实数据）、`local`（仅本机 CLI）、`error`（未配置 Key 或 API 报错）。
