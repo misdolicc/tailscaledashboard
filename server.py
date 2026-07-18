@@ -193,13 +193,13 @@ def seen_recently(iso, secs):
 
 
 def is_online(dev):
-    """优先用 connectedToControl；其次 online；再兜底用 lastSeen 新鲜度。"""
-    v = dev.get("connectedToControl")
-    if isinstance(v, bool):
-        return v
-    v = dev.get("online")
-    if isinstance(v, bool):
-        return v
+    """connectedToControl/online 仅在为 True 时可信——实测大量在线设备的
+    connectedToControl 为 False（它只反映轮询瞬间是否挂着控制面连接）。
+    为 False/缺失时继续用 lastSeen 新鲜度兜底。"""
+    if dev.get("connectedToControl") is True:
+        return True
+    if dev.get("online") is True:
+        return True
     return seen_recently(dev.get("lastSeen"), 300)
 
 

@@ -5,8 +5,11 @@
 // 单个小 exe，常驻内存 ~20MB，空闲 CPU≈0。
 //
 // 数据源（自动降级）：
-//   1. http://localhost:8787/api/nodes   （仪表盘后端，字段最全）
+//   1. http://localhost:8787/api/nodes   （后端：内置 PanelServer 或外部 server.py）
 //   2. tailscale status --json           （后端未运行时直接读本机 CLI）
+//
+// "打开控制面板"勾选后由 exe 内置后端（PanelServer.cs）托管网页，
+// 取消勾选即关闭后端；无需 Python。
 //
 // 交互：
 //   左键拖动移动；右键菜单：总在最前 / 钉在桌面 / 隐私模式 /
@@ -68,8 +71,7 @@ namespace TsWidget
         static readonly Color ColHair   = Color.FromArgb(34, 250, 189, 47);
         static readonly Color ColBorder = Color.FromArgb(70, 250, 189, 47);
 
-        const string ApiUrl   = "http://localhost:8787/api/nodes";
-        const string PanelUrl = "http://localhost:8787";
+        string apiUrl, panelUrl;         // 端口来自 .env 的 PORT（默认 8787）
         const int PollMs = 10000;
         const int W = 296;
         const int RowH = 34;
@@ -83,6 +85,8 @@ namespace TsWidget
         bool pinned = false;             // 钉在桌面：常驻所有窗口之下
         bool showAlias = false;          // 显示设备别名(管理后台机器名)而非主机名
         int bgAlphaPct = 100;            // 背景不透明度百分比(20~100)，100=完全不透明
+        PanelServer panel = new PanelServer();   // 内置控制面板后端
+        bool panelOn = false;            // 后端是否运行（勾选状态，记忆在 ini）
         volatile bool fetching = false;
 
         // 每节点延迟历史（按 IP），用于迷你趋势线
@@ -94,10 +98,13 @@ namespace TsWidget
         bool dragging = false;
         Point dragStart;
         string iniPath;
-        ToolStripMenuItem miTop, miPin, miPrivacy, miAlias;
+        ToolStripMenuItem miTop, miPin, miPrivacy, miAlias, miPanel;
 
         public WidgetForm()
         {
+            PanelServer.LoadEnv();
+            apiUrl = "http://localhost:" + PanelServer.Port + "/api/nodes";
+            panelUrl = "http://localhost:" + PanelServer.Port;
             iniPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "widget.ini");
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
@@ -117,10 +124,16 @@ namespace TsWidget
             ClampToScreen();
             BuildMenu();
 
+            if (panelOn)
+            {
+                panelOn = panel.Start();     // 静默恢复内置后端，不弹浏览器
+                miPanel.Checked = panelOn;
+            }
+
             MouseDown += OnDragDown;
             MouseMove += OnDragMove;
             MouseUp   += OnDragUp;
-            FormClosing += delegate { SaveIni(); };
+            FormClosing += delegate { SaveIni(); panel.Stop(); };
 
             timer = new System.Windows.Forms.Timer();
             timer.Interval = PollMs;
@@ -478,8 +491,26 @@ namespace TsWidget
             ToolStripMenuItem miRefresh = new ToolStripMenuItem("立即刷新"); // 立即刷新
             miRefresh.Click += delegate { FetchAsync(); };
 
-            ToolStripMenuItem miPanel = new ToolStripMenuItem("打开控制面板"); // 打开控制面板
-            miPanel.Click += delegate { try { Process.Start(PanelUrl); } catch { } };
+            miPanel = new ToolStripMenuItem("打开控制面板"); // 勾选=内置后端运行中
+            miPanel.Checked = panelOn;
+            miPanel.Click += delegate
+            {
+                if (!panelOn)
+                {
+                    panelOn = panel.Start();     // 端口被占（如 server.py 已在跑）则不接管
+                    miPanel.Checked = panelOn;
+                    try { Process.Start(panelUrl); } catch { }
+                    SaveIni();
+                    FetchAsync();                // 立即换用内置后端刷新数据源
+                }
+                else
+                {
+                    panel.Stop();
+                    panelOn = false;
+                    miPanel.Checked = false;
+                    SaveIni();
+                }
+            };
 
             ToolStripMenuItem miExit = new ToolStripMenuItem("退出"); // 退出
             miExit.Click += delegate { Close(); };
@@ -519,6 +550,7 @@ namespace TsWidget
                         else if (k == "pin") pinned = v == "1";
                         else if (k == "privacy") privacy = v == "1";
                         else if (k == "alias") showAlias = v == "1";
+                        else if (k == "panel") panelOn = v == "1";
                         else if (k == "bgalpha")
                         {
                             int a;
@@ -537,9 +569,9 @@ namespace TsWidget
             try
             {
                 File.WriteAllText(iniPath, string.Format(
-                    "x={0}\r\ny={1}\r\ntopmost={2}\r\npin={3}\r\nprivacy={4}\r\nalias={5}\r\nbgalpha={6}\r\n",
+                    "x={0}\r\ny={1}\r\ntopmost={2}\r\npin={3}\r\nprivacy={4}\r\nalias={5}\r\npanel={6}\r\nbgalpha={7}\r\n",
                     Location.X, Location.Y, TopMost ? 1 : 0, pinned ? 1 : 0, privacy ? 1 : 0,
-                    showAlias ? 1 : 0, bgAlphaPct));
+                    showAlias ? 1 : 0, panelOn ? 1 : 0, bgAlphaPct));
             }
             catch { }
         }
@@ -565,7 +597,7 @@ namespace TsWidget
                 string src = "";
                 try
                 {
-                    string json = HttpGet(ApiUrl, 4000);
+                    string json = HttpGet(apiUrl, 4000);
                     if (json != null) list = ParseApi(json, out src);
                     if (list == null)
                     {
@@ -673,8 +705,8 @@ namespace TsWidget
             catch { return null; }
         }
 
-        // ---- 直接读本机 tailscale status --json ----
-        static string RunTailscaleCli()
+        // ---- 直接读本机 tailscale status --json（PanelServer 也复用）----
+        internal static string RunTailscaleCli()
         {
             string[] cands = new string[] {
                 "tailscale",
