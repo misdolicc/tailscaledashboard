@@ -66,7 +66,7 @@
   /* ---------- Stats row ---------- */
   .stats {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
-    gap: 14px; margin: 24px 0;
+    gap: 16px; margin: 24px 0 16px;
   }
   .stat {
     background: var(--bg-panel);
@@ -96,13 +96,13 @@
 
   /* ---------- Toolbar ---------- */
   .toolbar {
-    display: flex; align-items: center; gap: 12px; margin-bottom: 20px; flex-wrap: wrap;
+    display: flex; align-items: center; gap: 16px; margin-bottom: 16px; flex-wrap: wrap;
   }
   .search {
-    flex: 1; min-width: 220px;
+    flex: 1; min-width: 220px; height: 38px;
     display: flex; align-items: center; gap: 10px;
-    background: var(--bg-panel); border: 1px solid var(--border); border-radius: 10px;
-    padding: 10px 14px;
+    background: var(--bg-panel); border: 1px solid var(--border);
+    padding: 0 14px;
   }
   .search svg { width: 16px; height: 16px; opacity: 0.5; flex-shrink: 0; }
   .search input {
@@ -110,11 +110,12 @@
     font-family: var(--mono); font-size: 13px; width: 100%; letter-spacing: 0.5px;
   }
   .search input::placeholder { color: var(--text-dim); }
-  .filters { display: flex; gap: 8px; }
+  .filters { display: flex; gap: 16px; }
   .chip {
     font-family: var(--mono); font-size: 11px; letter-spacing: 1px;
-    width: 108px; padding: 9px 0; text-align: center;
-    border: 1px solid var(--border); border-radius: 8px;
+    width: 108px; height: 38px;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--border);
     background: var(--bg-panel); color: var(--text-dim); cursor: pointer;
     transition: all 0.16s ease; text-transform: uppercase;
   }
