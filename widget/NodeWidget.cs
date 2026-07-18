@@ -10,7 +10,7 @@
 //
 // 交互：
 //   左键拖动移动；右键菜单：总在最前 / 钉在桌面 / 隐私模式 /
-//   背景不透明度 / 立即刷新 / 打开控制面板 / 退出。
+//   显示设备别名 / 背景不透明度 / 立即刷新 / 打开控制面板 / 退出。
 //   位置与开关记忆在 exe 旁 widget.ini。
 // ==================================================================
 using System;
@@ -34,6 +34,7 @@ namespace TsWidget
     class NodeInfo
     {
         public string Host = "";
+        public string Alias = "";       // 管理后台的机器名(DNSName 首段)，未改名时为小写主机名
         public string Ip = "";
         public bool Online = false;
         public string Conn = "";        // direct | relay | local | ""
@@ -80,6 +81,7 @@ namespace TsWidget
         bool haveData = false;
         bool privacy = false;
         bool pinned = false;             // 钉在桌面：常驻所有窗口之下
+        bool showAlias = false;          // 显示设备别名(管理后台机器名)而非主机名
         int bgAlphaPct = 100;            // 背景不透明度百分比(20~100)，100=完全不透明
         volatile bool fetching = false;
 
@@ -92,7 +94,7 @@ namespace TsWidget
         bool dragging = false;
         Point dragStart;
         string iniPath;
-        ToolStripMenuItem miTop, miPin, miPrivacy;
+        ToolStripMenuItem miTop, miPin, miPrivacy, miAlias;
 
         public WidgetForm()
         {
@@ -296,8 +298,9 @@ namespace TsWidget
 
                     int tx = Pad + 20;
 
-                    // 行1：主机名 + 右侧延迟/离线时长
-                    string host = privacy ? Mask(n.Host) : n.Host;
+                    // 行1：主机名/别名 + 右侧延迟/离线时长
+                    string shown = (showAlias && n.Alias != "") ? n.Alias : n.Host;
+                    string host = privacy ? Mask(shown) : shown;
                     if (host.Length > 20) host = host.Substring(0, 19) + "…";
                     DrawStr(g, host, fMain, n.Online ? ColText : ColDim, tx, y + 1);
 
@@ -446,6 +449,10 @@ namespace TsWidget
             miPrivacy.Checked = privacy;
             miPrivacy.Click += delegate { privacy = !privacy; miPrivacy.Checked = privacy; Redraw(); SaveIni(); };
 
+            miAlias = new ToolStripMenuItem("显示设备别名"); // 显示管理后台的机器名而非主机名
+            miAlias.Checked = showAlias;
+            miAlias.Click += delegate { showAlias = !showAlias; miAlias.Checked = showAlias; Redraw(); SaveIni(); };
+
             // 背景不透明度：仅底色变透明，文字/图形始终清晰
             ToolStripMenuItem miAlpha = new ToolStripMenuItem("背景不透明度");
             int[] alphaPresets = new int[] { 100, 80, 60, 40, 20 };
@@ -480,6 +487,7 @@ namespace TsWidget
             m.Items.Add(miTop);
             m.Items.Add(miPin);
             m.Items.Add(miPrivacy);
+            m.Items.Add(miAlias);
             m.Items.Add(miAlpha);
             m.Items.Add(new ToolStripSeparator());
             m.Items.Add(miRefresh);
@@ -510,6 +518,7 @@ namespace TsWidget
                         else if (k == "topmost") TopMost = v == "1";
                         else if (k == "pin") pinned = v == "1";
                         else if (k == "privacy") privacy = v == "1";
+                        else if (k == "alias") showAlias = v == "1";
                         else if (k == "bgalpha")
                         {
                             int a;
@@ -528,8 +537,9 @@ namespace TsWidget
             try
             {
                 File.WriteAllText(iniPath, string.Format(
-                    "x={0}\r\ny={1}\r\ntopmost={2}\r\npin={3}\r\nprivacy={4}\r\nbgalpha={5}\r\n",
-                    Location.X, Location.Y, TopMost ? 1 : 0, pinned ? 1 : 0, privacy ? 1 : 0, bgAlphaPct));
+                    "x={0}\r\ny={1}\r\ntopmost={2}\r\npin={3}\r\nprivacy={4}\r\nalias={5}\r\nbgalpha={6}\r\n",
+                    Location.X, Location.Y, TopMost ? 1 : 0, pinned ? 1 : 0, privacy ? 1 : 0,
+                    showAlias ? 1 : 0, bgAlphaPct));
             }
             catch { }
         }
@@ -647,6 +657,7 @@ namespace TsWidget
                     if (d == null) continue;
                     NodeInfo n = new NodeInfo();
                     n.Host = Str(d, "host");
+                    n.Alias = FirstLabel(Str(d, "name"));
                     n.Ip = Str(d, "ip");
                     n.Online = Str(d, "status") == "online";
                     n.Conn = Str(d, "conn");
@@ -736,6 +747,7 @@ namespace TsWidget
         {
             NodeInfo n = new NodeInfo();
             n.Host = Str(d, "HostName");
+            n.Alias = FirstLabel(Str(d, "DNSName"));
             object ipsO; d.TryGetValue("TailscaleIPs", out ipsO);
             object[] ips = ipsO as object[];
             if (ips != null)
@@ -763,6 +775,14 @@ namespace TsWidget
         {
             object v; d.TryGetValue(key, out v);
             return v as string ?? "";
+        }
+
+        // 取 DNS 名首段作为设备别名，如 "laptop.tail7546dd.ts.net." -> "laptop"
+        static string FirstLabel(string fqdn)
+        {
+            if (string.IsNullOrEmpty(fqdn)) return "";
+            int dot = fqdn.IndexOf('.');
+            return dot > 0 ? fqdn.Substring(0, dot) : fqdn;
         }
 
         static string Ago(string iso)
