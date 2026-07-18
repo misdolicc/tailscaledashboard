@@ -18,6 +18,7 @@ A clean Tailscale node monitoring dashboard.
 - **Ops alerts**: keys expiring in ≤7 days turn yellow, ≤3 days red; nodes with updates get an `⬆ update` badge; toasts pop up bottom-right when nodes go offline, recover, or join.
 - **Search / filter**: by hostname / IP / OS / tag; quick filters for all / online / offline / exit.
 - **Multi-language**: switch between English / 简体中文 / 日本語 / Deutsch / Français / Español in the toolbar (defaults to English, saved in browser localStorage).
+- **Access highlighting**: hover a node card to see which devices it can talk to, computed from your tailnet ACL policy — green `⇄` mutual, amber `→` the hovered device can reach it, blue `←` it can reach the hovered device; unrelated cards dim. When there are too many cards to fit on screen, click the crosshair button in a card's bottom-right corner to **focus**: the grid collapses to just that device plus its related ones (sorted mutual → outbound → inbound). Esc / the focus bar / clicking the button again exits.
 
 ### Data sources (automatic fallback)
 
@@ -74,6 +75,7 @@ NodeWidget.exe   # run
 - **Connection path**: from local `tailscale status --json`, i.e. the path **from this machine to that node** (results differ on another machine). Shows `n/a` without the local CLI.
 - **Online detection**: `connectedToControl` first, then `online`, falling back to `lastSeen` freshness (within 5 minutes).
 - **TLS-intercepting networks**: the built-in backend uses the Windows certificate store — once the proxy's root certificate is installed system-wide, verification just works.
+- **Access highlighting**: a simplified frontend evaluation of the ACL policy (fetched via the backend's `/api/acl` proxy, requires `TS_API_KEY`; disabled in `local` mode). Supports `*`, user emails, `group:`, `tag:`, `autogroup:member/tagged/self`, IPv4/CIDR and `hosts` aliases; port granularity is ignored (any allowed port counts as access). Unsupported selectors (role autogroups, `ipset:`, posture, `via`) are treated as no-match — it may under-highlight, never falsely highlights.
 
 ## API
 

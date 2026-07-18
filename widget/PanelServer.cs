@@ -158,6 +158,8 @@ namespace TsWidget
                         Write(ns, 405, "text/plain", Encoding.UTF8.GetBytes("405 method not allowed"), head);
                     else if (path == "/api/nodes")
                         Write(ns, 200, "application/json", Encoding.UTF8.GetBytes(GetNodesJson()), head);
+                    else if (path == "/api/acl")
+                        Write(ns, 200, "application/json", Encoding.UTF8.GetBytes(GetAclJson()), head);
                     else if (path == "/" || path == "/index.html")
                         Write(ns, 200, "text/html", GetIndexHtml(), head);
                     else
@@ -245,6 +247,50 @@ namespace TsWidget
             }
         }
 
+        // ------------------------------------------------------------
+        // /api/acl：Admin API ACL 策略原样透传（60s 缓存）。
+        // Accept: application/json 让 Admin API 返回标准 JSON 而非 HuJSON。
+        // 无 Key / 请求失败返回 {"error": "..."}，前端据此静默禁用互访高亮。
+        // ------------------------------------------------------------
+        static readonly object aclLock = new object();
+        static DateTime aclAt = DateTime.MinValue;
+        static string aclJson;
+
+        static string GetAclJson()
+        {
+            lock (aclLock)
+            {
+                if (aclJson != null && (DateTime.UtcNow - aclAt).TotalSeconds < 60)
+                    return aclJson;
+                string json;
+                if (apiKey == "")
+                    json = "{\"error\":\"no API key\"}";
+                else
+                {
+                    try
+                    {
+                        HttpWebRequest req = (HttpWebRequest)WebRequest.Create(ApiBase + "/tailnet/" + tailnet + "/acl");
+                        req.Headers["Authorization"] = "Bearer " + apiKey;
+                        req.Accept = "application/json";
+                        req.Timeout = 15000;
+                        req.ReadWriteTimeout = 15000;
+                        if (insecure) req.ServerCertificateValidationCallback = delegate { return true; };
+                        using (WebResponse resp = req.GetResponse())
+                        using (StreamReader rd = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                            json = rd.ReadToEnd();
+                    }
+                    catch (Exception e)
+                    {
+                        JavaScriptSerializer ser = new JavaScriptSerializer();
+                        json = "{\"error\":" + ser.Serialize(e.Message) + "}";
+                    }
+                }
+                aclAt = DateTime.UtcNow;
+                aclJson = json;
+                return json;
+            }
+        }
+
         static string ComputeJson()
         {
             JavaScriptSerializer ser = new JavaScriptSerializer();
@@ -327,6 +373,7 @@ namespace TsWidget
                 bool online = IsOnline(d)
                     || (li != null && li["online"] is bool && (bool)li["online"]);
                 List<string> tags = CleanTags(Arr(d, "tags"));
+                List<string> aclTags = new List<string>(tags);   // 真实 ACL 身份 tag（合成 exit-node/untagged 之前）
                 bool ex = detectExit && IsExitNode(d);
                 if (ex && !tags.Contains("exit-node")) tags.Add("exit-node");
 
@@ -361,6 +408,7 @@ namespace TsWidget
                 n["latency"] = online ? PickLatency(d) : null;
                 n["rx"] = null; n["tx"] = null; n["handshake"] = null;
                 n["tags"] = tags.Count > 0 ? tags : new List<string> { "untagged" };
+                n["aclTags"] = aclTags;
                 n["exit"] = ex;
                 n["version"] = version;
                 n["updateAvailable"] = Bool(d, "updateAvailable");
@@ -448,6 +496,7 @@ namespace TsWidget
                 else if (relay != "") { conn = "relay"; detail = relay; }
             }
             List<string> tags = CleanTags(Arr(p, "Tags"));
+            List<string> aclTags = new List<string>(tags);   // 真实 ACL 身份 tag（合成前）
             bool ex = Bool(p, "ExitNodeOption");
             if (ex && !tags.Contains("exit-node")) tags.Add("exit-node");
             object[] ips = Arr(p, "TailscaleIPs");
@@ -471,6 +520,7 @@ namespace TsWidget
             n["tx"] = Get(p, "TxBytes");
             n["handshake"] = CleanTs(Str(p, "LastHandshake"));
             n["tags"] = tags.Count > 0 ? tags : new List<string> { "untagged" };
+            n["aclTags"] = aclTags;
             n["exit"] = ex;
             n["version"] = "?";
             n["updateAvailable"] = false;

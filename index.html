@@ -18,6 +18,7 @@
     --danger: #fb4934;
     --warn: #fe8019;
     --ok: #8ec07c;
+    --info: #83a598;
     --text: #ebdbb2;
     --text-dim: #96876f;
     --border: rgba(250, 189, 47, 0.16);
@@ -134,16 +135,19 @@
   .lang-sel:hover { color: var(--text); border-color: var(--accent-dim); }
   .lang-sel option { background: var(--bg-panel); color: var(--text); }
 
-  /* ---------- Node grid ---------- */
+  /* ---------- Node grid（默认一行四个，窄屏逐级降列）---------- */
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: 16px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
   }
+  @media (max-width: 1000px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 760px)  { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 500px)  { .grid { grid-template-columns: minmax(0, 1fr); } }
   .node {
     background: var(--bg-panel);
     border: 1px solid var(--border);
-    padding: 18px;
+    padding: 14px;
     position: relative;
     overflow: hidden;
     backdrop-filter: blur(6px);
@@ -159,18 +163,65 @@
   .node.offline { opacity: 0.62; }
   .node.offline:hover { opacity: 0.85; }
 
-  .node-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-  .node-id { display: flex; align-items: center; gap: 11px; min-width: 0; }
-  .os-icon {
-    width: 36px; height: 36px; flex-shrink: 0;
+  /* ---------- 悬浮互访高亮：⇄ 双向 / → 悬浮设备可访问它 / ← 它可访问悬浮设备 ---------- */
+  .node.rel-none { opacity: 0.3; }
+  .node.rel-self { border-color: var(--accent); box-shadow: var(--glow); }
+  .node.rel-both { border-color: var(--ok); box-shadow: 0 0 16px rgba(142, 192, 124, 0.28); }
+  .node.rel-out  { border-color: var(--accent); box-shadow: 0 0 12px rgba(250, 189, 47, 0.18); }
+  .node.rel-in   { border-color: var(--info); box-shadow: 0 0 12px rgba(131, 165, 152, 0.22); }
+  .rel-badge {
+    display: none; position: absolute; left: 8px; bottom: 8px; z-index: 2;
+    font-family: var(--mono); font-size: 12px; line-height: 1;
+    padding: 3px 7px; border: 1px solid; background: var(--bg-panel);
+  }
+  .node.rel-both .rel-badge { display: block; color: var(--ok); border-color: var(--ok); }
+  .node.rel-out  .rel-badge { display: block; color: var(--accent); border-color: var(--accent); }
+  .node.rel-in   .rel-badge { display: block; color: var(--info); border-color: var(--info); }
+
+  /* 聚焦按钮：常显右下角，悬浮卡片/按钮时变亮；聚焦中的卡片按钮高亮为激活态 */
+  .focus-btn {
+    position: absolute; right: 8px; bottom: 8px; z-index: 3;
+    width: 24px; height: 24px; padding: 0;
     display: grid; place-items: center;
-    border: 1px solid var(--border); border-radius: 9px;
+    border: 1px solid var(--border); background: var(--bg-panel);
+    color: var(--text-dim); cursor: pointer; opacity: 0.45;
+    transition: opacity 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  }
+  .focus-btn svg { width: 14px; height: 14px; }
+  .node:hover .focus-btn { opacity: 1; }
+  .focus-btn:hover { color: var(--accent); border-color: var(--accent-dim); opacity: 1; }
+  .focus-btn.active {
+    opacity: 1; color: var(--bg); background: var(--accent); border-color: var(--accent);
+  }
+
+  /* 聚焦栏：进入聚焦模式后显示在工具栏与网格之间 */
+  .focus-bar {
+    display: none; align-items: center; gap: 12px; margin-bottom: 16px;
+    padding: 10px 14px; border: 1px solid var(--accent-dim); background: var(--bg-panel);
+    font-family: var(--mono); font-size: 12px; color: var(--text);
+  }
+  .focus-bar.show { display: flex; }
+  .focus-bar .fb-label { flex: 1; letter-spacing: 0.5px; }
+  .focus-bar .fb-close {
+    height: 28px; padding: 0 12px; border: 1px solid var(--border);
+    background: none; color: var(--text-dim); cursor: pointer;
+    font-family: var(--mono); font-size: 12px; letter-spacing: 1px;
+  }
+  .focus-bar .fb-close:hover { color: var(--text); border-color: var(--accent-dim); }
+  .filters.hidden { display: none; }
+
+  .node-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .node-id { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .os-icon {
+    width: 30px; height: 30px; flex-shrink: 0;
+    display: grid; place-items: center;
+    border: 1px solid var(--border); border-radius: 7px;
     background: rgba(250, 189, 47, 0.06);
   }
-  .os-icon svg { width: 20px; height: 20px; }
+  .os-icon svg { width: 17px; height: 17px; }
   .node-name { min-width: 0; }
   .node-name .host {
-    font-size: 15px; font-weight: 600; letter-spacing: 0.3px;
+    font-size: 14px; font-weight: 600; letter-spacing: 0.3px;
   }
   .node-name .os {
     font-family: var(--mono); font-size: 10px; color: var(--text-dim);
@@ -185,23 +236,23 @@
   .badge.off .d { opacity: 0.6; }
 
   .ip-row {
-    font-family: var(--mono); font-size: 14px; letter-spacing: 0.5px;
-    color: var(--accent); margin: 15px 0 4px;
+    font-family: var(--mono); font-size: 13px; letter-spacing: 0.5px;
+    color: var(--accent); margin: 11px 0 4px;
     display: flex; align-items: center; gap: 8px;
   }
   .ip-row .k { color: var(--text-dim); font-size: 10px; letter-spacing: 1.5px; }
 
-  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
   .tag {
     font-family: var(--mono); font-size: 10px; letter-spacing: 0.5px;
-    padding: 3px 8px; border-radius: 5px; color: #dcc08c;
+    padding: 2px 7px; border-radius: 5px; color: #dcc08c;
     background: rgba(250, 189, 47, 0.08); border: 1px solid rgba(250, 189, 47, 0.22);
   }
   .tag.exit { color: var(--warn); background: rgba(254, 128, 25, 0.08); border-color: rgba(254, 128, 25, 0.25); }
 
   .metrics {
     display: grid; grid-template-columns: repeat(3, 1fr);
-    gap: 10px; margin-top: 16px; padding-top: 14px;
+    gap: 8px; margin-top: 12px; padding-top: 10px;
     border-top: 1px solid var(--border);
   }
   .metric .k {
@@ -209,8 +260,8 @@
     color: var(--text-dim); text-transform: uppercase;
   }
   .metric .v {
-    font-family: var(--mono); font-size: 13px; margin-top: 4px; font-weight: 600;
-    display: flex; align-items: center; gap: 5px;
+    font-family: var(--mono); font-size: 12px; margin-top: 4px; font-weight: 600;
+    display: flex; align-items: center; gap: 4px;
   }
   .conn-direct { color: var(--ok); }
   .conn-relay { color: var(--warn); }
@@ -243,13 +294,13 @@
   .mini-badge.danger { color: var(--danger);   background: rgba(251,73,52,0.10); border: 1px solid rgba(251,73,52,0.4); }
 
   /* ---------- Sparkline + traffic ---------- */
-  .spark-wrap { margin-top: 5px; height: 18px; }
+  .spark-wrap { margin-top: 4px; height: 16px; }
   .spark-wrap.lat-good { color: var(--ok); }
   .spark-wrap.lat-mid  { color: var(--warn); }
   .spark-wrap.lat-bad  { color: var(--danger); }
-  svg.spark { width: 100%; height: 18px; display: block; opacity: 0.9; }
+  svg.spark { width: 100%; height: 16px; display: block; opacity: 0.9; }
   .traffic {
-    display: flex; gap: 18px; margin-top: 12px; padding-top: 10px;
+    display: flex; gap: 14px; margin-top: 10px; padding-top: 8px;
     border-top: 1px dashed var(--border);
     font-family: var(--mono); font-size: 11px; color: var(--text-dim);
   }
@@ -412,6 +463,12 @@
     </select>
   </div>
 
+  <!-- Focus bar (access isolate mode) -->
+  <div class="focus-bar" id="focus-bar">
+    <span class="fb-label" id="fb-label"></span>
+    <button class="fb-close" id="fb-close">✕</button>
+  </div>
+
   <!-- Node grid -->
   <div class="grid" id="grid"></div>
 </div>
@@ -447,6 +504,9 @@ const OS_ICONS = {
   unknown: '<svg viewBox="0 0 24 24" fill="none" stroke="#d79921" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9a3 3 0 116 0c0 2-3 2-3 4"/><circle cx="12" cy="17.5" r="0.6" fill="#d79921"/></svg>'
 };
 
+// 聚焦按钮图标：十字准星
+const CROSSHAIR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><line x1="12" y1="1.5" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22.5"/><line x1="1.5" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22.5" y2="12"/></svg>';
+
 // ------------------------------------------------------------------
 // i18n — 全部界面文案；缺词回退英文。带参数文案用 {n}/{x}/{date} 占位。
 // ------------------------------------------------------------------
@@ -471,7 +531,9 @@ const I18N = {
     stOn: 'Online', stOff: 'Offline', onlineNow: 'online now',
     neverExpires: 'never expires', inDays: 'in {n} days · {date}',
     pendingApproval: ' (pending approval)', none: 'none', enabled: 'enabled', disabled: 'off',
-    updAvail: '↑ update available', derpLat: 'DERP Latency'
+    updAvail: '↑ update available', derpLat: 'DERP Latency',
+    relBoth: 'mutual access', relOut: 'reachable from the hovered device', relIn: 'can access the hovered device',
+    focusTip: 'Show only devices it can reach', focusBar: 'Focused on {x} · {n} related', focusExit: 'Exit focus'
   },
   zh: {
     statTotal: '节点总数', statOnline: '在线', statOffline: '离线',
@@ -493,7 +555,9 @@ const I18N = {
     stOn: '在线', stOff: '离线', onlineNow: '当前在线',
     neverExpires: '永不过期', inDays: '{n} 天后 · {date}',
     pendingApproval: '（待审批）', none: '无', enabled: '已开启', disabled: '关闭',
-    updAvail: '↑ 有更新', derpLat: 'DERP 延迟'
+    updAvail: '↑ 有更新', derpLat: 'DERP 延迟',
+    relBoth: '双向互访', relOut: '可被悬浮设备访问', relIn: '可访问悬浮设备',
+    focusTip: '只看与它互访的设备', focusBar: '已聚焦 {x} · {n} 台相关', focusExit: '退出聚焦'
   },
   ja: {
     statTotal: 'ノード総数', statOnline: 'オンライン', statOffline: 'オフライン',
@@ -515,7 +579,9 @@ const I18N = {
     stOn: 'オンライン', stOff: 'オフライン', onlineNow: '現在オンライン',
     neverExpires: '無期限', inDays: '{n} 日後 · {date}',
     pendingApproval: '（承認待ち）', none: 'なし', enabled: '有効', disabled: '無効',
-    updAvail: '↑ 更新あり', derpLat: 'DERP 遅延'
+    updAvail: '↑ 更新あり', derpLat: 'DERP 遅延',
+    relBoth: '相互アクセス可', relOut: 'ホバー中のデバイスからアクセス可', relIn: 'ホバー中のデバイスへアクセス可',
+    focusTip: '相互アクセス可能な端末のみ表示', focusBar: '{x} にフォーカス · 関連 {n} 台', focusExit: 'フォーカス解除'
   },
   de: {
     statTotal: 'Knoten gesamt', statOnline: 'Online', statOffline: 'Offline',
@@ -537,7 +603,9 @@ const I18N = {
     stOn: 'Online', stOff: 'Offline', onlineNow: 'jetzt online',
     neverExpires: 'läuft nie ab', inDays: 'in {n} Tagen · {date}',
     pendingApproval: ' (Genehmigung ausstehend)', none: 'keine', enabled: 'aktiviert', disabled: 'aus',
-    updAvail: '↑ Update verfügbar', derpLat: 'DERP-Latenz'
+    updAvail: '↑ Update verfügbar', derpLat: 'DERP-Latenz',
+    relBoth: 'Gegenseitiger Zugriff', relOut: 'Vom gewählten Gerät erreichbar', relIn: 'Kann das gewählte Gerät erreichen',
+    focusTip: 'Nur erreichbare Geräte anzeigen', focusBar: 'Fokus auf {x} · {n} verwandte', focusExit: 'Fokus beenden'
   },
   fr: {
     statTotal: 'Nœuds au total', statOnline: 'En ligne', statOffline: 'Hors ligne',
@@ -559,7 +627,9 @@ const I18N = {
     stOn: 'En ligne', stOff: 'Hors ligne', onlineNow: 'en ligne',
     neverExpires: "n'expire jamais", inDays: 'dans {n} jours · {date}',
     pendingApproval: " (en attente d'approbation)", none: 'aucune', enabled: 'activé', disabled: 'désactivé',
-    updAvail: '↑ mise à jour dispo', derpLat: 'Latence DERP'
+    updAvail: '↑ mise à jour dispo', derpLat: 'Latence DERP',
+    relBoth: 'Accès mutuel', relOut: "Accessible depuis l'appareil survolé", relIn: "Peut accéder à l'appareil survolé",
+    focusTip: 'Afficher uniquement les appareils liés', focusBar: 'Focalisé sur {x} · {n} liés', focusExit: 'Quitter le focus'
   },
   es: {
     statTotal: 'Nodos en total', statOnline: 'En línea', statOffline: 'Desconectados',
@@ -581,7 +651,9 @@ const I18N = {
     stOn: 'En línea', stOff: 'Desconectado', onlineNow: 'en línea ahora',
     neverExpires: 'nunca caduca', inDays: 'en {n} días · {date}',
     pendingApproval: ' (pendiente de aprobación)', none: 'ninguna', enabled: 'activado', disabled: 'desactivado',
-    updAvail: '↑ actualización', derpLat: 'Latencia DERP'
+    updAvail: '↑ actualización', derpLat: 'Latencia DERP',
+    relBoth: 'Acceso mutuo', relOut: 'Accesible desde el dispositivo señalado', relIn: 'Puede acceder al dispositivo señalado',
+    focusTip: 'Mostrar solo dispositivos relacionados', focusBar: 'Enfocado en {x} · {n} relacionados', focusExit: 'Salir del enfoque'
   }
 };
 const HTML_LANG = { en: 'en', zh: 'zh-CN', ja: 'ja', de: 'de', fr: 'fr', es: 'es' };
@@ -739,6 +811,116 @@ function sparkline(values, w, h) {
     + '<circle cx="' + w + '" cy="' + lastY.toFixed(1) + '" r="1.6" fill="currentColor"/></svg>';
 }
 
+// ------------------------------------------------------------------
+// ACL 互访求值：拉取 /api/acl，按设备身份(用户/tags/IP)对 acls+grants
+// 简化求值，算出两两方向矩阵。不支持的选择器按不匹配处理(宁漏判不误判)。
+// ------------------------------------------------------------------
+let aclPolicy = null;      // 解析后的策略对象；null = 功能禁用
+let accessMatrix = {};     // 'ipA>ipB' -> true 表示 A 可访问 B
+
+// 以 pivot 设备为中心，给出某设备相对它的方向信息（供悬浮与聚焦共用）
+function relInfo(pivotIp, ip) {
+  if (ip === pivotIp) return { cls: 'rel-self' };
+  const out = accessMatrix[pivotIp + '>' + ip];   // pivot → ip
+  const inn = accessMatrix[ip + '>' + pivotIp];   // ip → pivot
+  if (out && inn) return { cls: 'rel-both', sym: '⇄', key: 'relBoth' };
+  if (out) return { cls: 'rel-out', sym: '→', key: 'relOut' };
+  if (inn) return { cls: 'rel-in', sym: '←', key: 'relIn' };
+  return { cls: 'rel-none' };
+}
+
+async function loadAcl() {
+  try {
+    const res = await fetch('/api/acl', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    aclPolicy = (data && !data.error && (data.acls || data.grants)) ? data : null;
+  } catch (e) {
+    aclPolicy = null;
+  }
+  rebuildAccessMatrix();
+}
+
+// ACL 身份 tag：后端在合成 exit-node/untagged 装饰 tag 前存下的真实列表；
+// 旧后端无此字段时回退过滤已知装饰 tag
+function aclTags(dev) {
+  if (dev.aclTags) return dev.aclTags;
+  return (dev.tags || []).filter(x => x !== 'exit-node' && x !== 'untagged');
+}
+function hasTags(dev) { return aclTags(dev).length > 0; }
+
+function ip4int(ip) {
+  const p = ip.split('.').map(Number);
+  return (((p[0] << 24) >>> 0) + (p[1] << 16) + (p[2] << 8) + p[3]) >>> 0;
+}
+function ipMatch(sel, ip) {
+  if (!ip || !/^\d+\.\d+\.\d+\.\d+$/.test(ip)) return false;
+  const parts = String(sel).split('/');
+  if (!/^\d+\.\d+\.\d+\.\d+$/.test(parts[0])) return false;
+  const bits = parts[1] == null ? 32 : +parts[1];
+  if (bits <= 0) return true;
+  const mask = bits >= 32 ? 0xFFFFFFFF : (~((1 << (32 - bits)) - 1)) >>> 0;
+  return ((ip4int(ip) & mask) >>> 0) === ((ip4int(parts[0]) & mask) >>> 0);
+}
+
+// dst 端剥离端口后缀（"tag:x:22" / "*:*" / "10.0.0.0/24:80,443"）
+function stripPort(sel) {
+  const i = sel.lastIndexOf(':');
+  if (i < 0) return sel;
+  const tail = sel.slice(i + 1);
+  return /^(\*|[0-9,\-]+)$/.test(tail) ? sel.slice(0, i) : sel;
+}
+
+const warnedSelectors = {};
+// srcDev 仅在求值 dst 时传入（autogroup:self 需要 src 上下文）
+function selMatch(sel, dev, srcDev) {
+  if (sel === '*') return true;
+  if (sel.startsWith('tag:')) return aclTags(dev).includes(sel.slice(4));
+  if (sel.startsWith('group:')) {
+    const members = (aclPolicy.groups || {})[sel] || [];
+    return !hasTags(dev) && members.includes(dev.user);
+  }
+  if (sel === 'autogroup:member') return !hasTags(dev);
+  if (sel === 'autogroup:tagged') return hasTags(dev);
+  if (sel === 'autogroup:self')
+    return !!srcDev && !hasTags(dev) && !hasTags(srcDev) && !!dev.user && dev.user === srcDev.user;
+  if (sel.includes('@')) return !hasTags(dev) && dev.user === sel;
+  if (aclPolicy.hosts && aclPolicy.hosts[sel] != null) return ipMatch(aclPolicy.hosts[sel], dev.ip);
+  if (/^[0-9.]+(\/\d+)?$/.test(sel)) return ipMatch(sel, dev.ip);
+  if (!warnedSelectors[sel]) {
+    warnedSelectors[sel] = 1;
+    console.debug('[acl] unsupported selector ignored:', sel);
+  }
+  return false;
+}
+
+function collectRules(policy) {
+  const rules = [];
+  (policy.acls || []).forEach(r => {
+    if ((r.action || 'accept') === 'accept' && r.src && r.dst)
+      rules.push({ src: r.src, dst: r.dst.map(stripPort) });
+  });
+  (policy.grants || []).forEach(r => {
+    if (r.src && r.dst) rules.push({ src: r.src, dst: r.dst });
+  });
+  return rules;
+}
+
+function rebuildAccessMatrix() {
+  accessMatrix = {};
+  if (!aclPolicy || !nodes.length) return;
+  const rules = collectRules(aclPolicy);
+  for (const a of nodes) {
+    for (const b of nodes) {
+      if (a.ip === b.ip) continue;
+      const ok = rules.some(r =>
+        r.src.some(s => selMatch(s, a, null)) &&
+        r.dst.some(d => selMatch(d, b, a)));
+      if (ok) accessMatrix[a.ip + '>' + b.ip] = true;
+    }
+  }
+}
+
 // 状态变更检测 -> toast 通知
 const prevStatus = {};
 let statusInit = false;
@@ -774,10 +956,11 @@ function toast(msg, type) {
   setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, 5200);
 }
 
-// 数据刷新统一入口：记录历史 + 变更检测 + 渲染 + 刷新已打开的弹窗
+// 数据刷新统一入口：记录历史 + 变更检测 + 重算互访矩阵 + 渲染 + 刷新已打开的弹窗
 function onData() {
   recordHistory();
   detectChanges();
+  rebuildAccessMatrix();
   render();
   if (openIp) refreshModal();
 }
@@ -803,7 +986,25 @@ function renderStats() {
 
 function renderGrid() {
   const grid = document.getElementById('grid');
-  const list = nodes.filter(n => matchesFilter(n) && matchesSearch(n));
+
+  // 聚焦模式：聚焦设备已消失则退出；否则只保留它 + 与其互访的设备，按 双向→出→入 排序
+  if (focusIp && !nodes.some(n => n.ip === focusIp)) { exitFocus(); return; }
+  let list;
+  if (focusIp) {
+    const RANK = { 'rel-both': 1, 'rel-out': 2, 'rel-in': 3 };
+    list = nodes.filter(n => n.ip === focusIp ||
+      (relInfo(focusIp, n.ip).cls !== 'rel-none' && matchesFilter(n) && matchesSearch(n)));
+    list.sort((a, b) =>
+      (a.ip === focusIp ? 0 : RANK[relInfo(focusIp, a.ip).cls] || 9) -
+      (b.ip === focusIp ? 0 : RANK[relInfo(focusIp, b.ip).cls] || 9));
+    const fn = nodes.find(n => n.ip === focusIp);
+    const bar = document.getElementById('focus-bar');
+    document.getElementById('fb-label').textContent = t('focusBar', { x: fn.host, n: list.length - 1 });
+    document.getElementById('fb-close').textContent = '✕ ' + t('focusExit');
+    bar.classList.add('show');
+  } else {
+    list = nodes.filter(n => matchesFilter(n) && matchesSearch(n));
+  }
 
   if (list.length === 0) {
     grid.innerHTML = '<div class="empty">' + escapeHtml(t('noMatch')) + '</div>';
@@ -812,6 +1013,8 @@ function renderGrid() {
 
   grid.innerHTML = list.map(n => {
     const on = n.status === 'online';
+    // 聚焦时方向着色固定到聚焦设备
+    const info = focusIp ? relInfo(focusIp, n.ip) : null;
     const tagsHtml = (n.tags || []).map(t => {
       const isExit = t === 'exit-node';
       return `<span class="tag${isExit ? ' exit' : ''}">${isExit ? '↗ ' : '#'}${blur(escapeHtml(t))}</span>`;
@@ -856,8 +1059,17 @@ function renderGrid() {
 
     const osKey = OS_ICONS[n.os] ? n.os : 'unknown';
 
+    // 聚焦模式下的固定方向类与角标；聚焦按钮仅在有 ACL 数据时出现
+    const relCls = info ? ' ' + info.cls : '';
+    const relBadge = info && info.sym
+      ? `<span class="rel-badge" title="${escapeHtml(t(info.key))}">${info.sym}</span>`
+      : '<span class="rel-badge"></span>';
+    const focusBtn = aclPolicy
+      ? `<button class="focus-btn${focusIp === n.ip ? ' active' : ''}" title="${escapeHtml(t('focusTip'))}" aria-label="${escapeHtml(t('focusTip'))}">${CROSSHAIR}</button>`
+      : '';
+
     return `
-      <div class="node ${on ? '' : 'offline'}" data-ip="${escapeHtml(n.ip)}">
+      <div class="node ${on ? '' : 'offline'}${relCls}" data-ip="${escapeHtml(n.ip)}">
         <div class="node-head">
           <div class="node-id">
             <div class="os-icon">${OS_ICONS[osKey]}</div>
@@ -893,8 +1105,12 @@ function renderGrid() {
           </div>
         </div>
         ${trafficHtml}
+        ${relBadge}
+        ${focusBtn}
       </div>`;
   }).join('');
+
+  if (hoverIp) applyHover(hoverIp);   // 重渲染后恢复悬浮高亮
 }
 
 // ------------------------------------------------------------------
@@ -1085,18 +1301,72 @@ document.querySelectorAll('.chip').forEach(chip => {
   });
 });
 
-// 点击卡片打开详情弹窗（事件委托）
+// 点击卡片：聚焦按钮 → 进/出聚焦模式；其余 → 打开详情弹窗（事件委托）
 document.getElementById('grid').addEventListener('click', e => {
+  const btn = e.target.closest('.focus-btn');
+  if (btn) {
+    e.stopPropagation();
+    const ip = btn.closest('.node') && btn.closest('.node').dataset.ip;
+    if (ip) (focusIp === ip ? exitFocus() : enterFocus(ip));
+    return;
+  }
   const card = e.target.closest('.node');
   if (card && card.dataset.ip) openModal(card.dataset.ip);
 });
+
+// ------------------------------------------------------------------
+// 聚焦模式（A 方案）：只看某设备 + 与其互访的设备，方向着色固定
+// ------------------------------------------------------------------
+let focusIp = null;
+
+function enterFocus(ip) {
+  if (!aclPolicy) return;          // 无 ACL 数据时功能无意义
+  focusIp = ip;
+  if (hoverIp) applyHover(null);   // 清掉遗留的悬浮着色
+  document.querySelector('.filters').classList.add('hidden');
+  renderGrid();
+}
+function exitFocus() {
+  focusIp = null;
+  document.querySelector('.filters').classList.remove('hidden');
+  document.getElementById('focus-bar').classList.remove('show');
+  renderGrid();
+}
+document.getElementById('fb-close').addEventListener('click', exitFocus);
+
+// ------------------------------------------------------------------
+// 悬浮互访高亮（事件委托；ACL 不可用时 applyHover 不加任何类）
+// ------------------------------------------------------------------
+let hoverIp = null;
+
+function applyHover(ip) {
+  hoverIp = ip;
+  document.querySelectorAll('#grid .node').forEach(c => {
+    c.classList.remove('rel-self', 'rel-both', 'rel-out', 'rel-in', 'rel-none');
+    const badge = c.querySelector('.rel-badge');
+    if (badge) { badge.textContent = ''; badge.removeAttribute('title'); }
+    if (!ip || !aclPolicy) return;
+    const info = relInfo(ip, c.dataset.ip);
+    c.classList.add(info.cls);
+    if (info.sym && badge) { badge.textContent = info.sym; badge.title = t(info.key); }
+  });
+}
+
+document.getElementById('grid').addEventListener('mouseover', e => {
+  if (focusIp) return;   // 聚焦模式下方向着色固定，不随悬浮重新计算
+  const card = e.target.closest('.node');
+  if (card && card.dataset.ip && card.dataset.ip !== hoverIp) applyHover(card.dataset.ip);
+});
+document.getElementById('grid').addEventListener('mouseleave', () => { if (!focusIp) applyHover(null); });
 
 // 点击遮罩空白处 / 按 Esc 关闭弹窗
 document.getElementById('modal').addEventListener('click', e => {
   if (e.target.id === 'modal') closeModal();
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && openIp) closeModal();
+  if (e.key !== 'Escape') return;
+  if (openIp) closeModal();
+  else if (focusIp) exitFocus();
 });
 
 // 语言切换
@@ -1110,9 +1380,12 @@ langSel.addEventListener('change', e => setLang(e.target.value));
 applyStatic();
 showOffline('connecting');
 loadNodes();
+loadAcl();
 
 // 每 8s 拉取一次后端；断网时持续重试，恢复后自动切回实时。
 setInterval(loadNodes, 8000);
+// ACL 策略每 60s 刷新一次（后端另有 60s 缓存）
+setInterval(loadAcl, 60000);
 </script>
 </body>
 </html>
