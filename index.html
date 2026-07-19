@@ -134,6 +134,14 @@
   }
   .lang-sel:hover { color: var(--text); border-color: var(--accent-dim); }
   .lang-sel option { background: var(--bg-panel); color: var(--text); }
+  .privacy-toggle {
+    height: 38px; width: 40px; flex-shrink: 0; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--border); background: var(--bg-panel);
+    color: var(--text-dim); cursor: pointer; transition: all 0.16s ease;
+  }
+  .privacy-toggle:hover { color: var(--text); border-color: var(--accent-dim); }
+  .privacy-toggle svg { width: 18px; height: 18px; }
 
   /* ---------- Node grid（默认一行四个，窄屏逐级降列）---------- */
   .grid {
@@ -374,6 +382,8 @@
     cursor: default;
   }
   .blur-field:hover { filter: blur(0); }
+  .privacy-off .blur-field,
+  .privacy-off .blur-field:hover { filter: none; cursor: auto; }
   /* 需要截断的模糊字段:裁剪必须放在带 filter 的元素自身上(先裁剪后模糊,
      切边一起被虚化);若由父级裁剪,会把模糊光晕硬切出直边 */
   .host .blur-field, .metric .detail .blur-field {
@@ -461,6 +471,7 @@
       <option value="fr">Français</option>
       <option value="es">Español</option>
     </select>
+    <button id="privacy-toggle" class="privacy-toggle" type="button" aria-label="Privacy mode"></button>
   </div>
 
   <!-- Focus bar (access isolate mode) -->
@@ -533,7 +544,8 @@ const I18N = {
     pendingApproval: ' (pending approval)', none: 'none', enabled: 'enabled', disabled: 'off',
     updAvail: '↑ update available', derpLat: 'DERP Latency',
     relBoth: 'mutual access', relOut: 'reachable from the hovered device', relIn: 'can access the hovered device',
-    focusTip: 'Show only devices it can reach', focusBar: 'Focused on {x} · {n} related', focusExit: 'Exit focus'
+    focusTip: 'Show only devices it can reach', focusBar: 'Focused on {x} · {n} related', focusExit: 'Exit focus',
+    privacyOn: 'Privacy mode: on', privacyOff: 'Privacy mode: off'
   },
   zh: {
     statTotal: '节点总数', statOnline: '在线', statOffline: '离线',
@@ -557,7 +569,8 @@ const I18N = {
     pendingApproval: '（待审批）', none: '无', enabled: '已开启', disabled: '关闭',
     updAvail: '↑ 有更新', derpLat: 'DERP 延迟',
     relBoth: '双向互访', relOut: '可被悬浮设备访问', relIn: '可访问悬浮设备',
-    focusTip: '只看与它互访的设备', focusBar: '已聚焦 {x} · {n} 台相关', focusExit: '退出聚焦'
+    focusTip: '只看与它互访的设备', focusBar: '已聚焦 {x} · {n} 台相关', focusExit: '退出聚焦',
+    privacyOn: '隐私模式:开', privacyOff: '隐私模式:关'
   },
   ja: {
     statTotal: 'ノード総数', statOnline: 'オンライン', statOffline: 'オフライン',
@@ -581,7 +594,8 @@ const I18N = {
     pendingApproval: '（承認待ち）', none: 'なし', enabled: '有効', disabled: '無効',
     updAvail: '↑ 更新あり', derpLat: 'DERP 遅延',
     relBoth: '相互アクセス可', relOut: 'ホバー中のデバイスからアクセス可', relIn: 'ホバー中のデバイスへアクセス可',
-    focusTip: '相互アクセス可能な端末のみ表示', focusBar: '{x} にフォーカス · 関連 {n} 台', focusExit: 'フォーカス解除'
+    focusTip: '相互アクセス可能な端末のみ表示', focusBar: '{x} にフォーカス · 関連 {n} 台', focusExit: 'フォーカス解除',
+    privacyOn: 'プライバシーモード:オン', privacyOff: 'プライバシーモード:オフ'
   },
   de: {
     statTotal: 'Knoten gesamt', statOnline: 'Online', statOffline: 'Offline',
@@ -605,7 +619,8 @@ const I18N = {
     pendingApproval: ' (Genehmigung ausstehend)', none: 'keine', enabled: 'aktiviert', disabled: 'aus',
     updAvail: '↑ Update verfügbar', derpLat: 'DERP-Latenz',
     relBoth: 'Gegenseitiger Zugriff', relOut: 'Vom gewählten Gerät erreichbar', relIn: 'Kann das gewählte Gerät erreichen',
-    focusTip: 'Nur erreichbare Geräte anzeigen', focusBar: 'Fokus auf {x} · {n} verwandte', focusExit: 'Fokus beenden'
+    focusTip: 'Nur erreichbare Geräte anzeigen', focusBar: 'Fokus auf {x} · {n} verwandte', focusExit: 'Fokus beenden',
+    privacyOn: 'Privatsphäre-Modus: an', privacyOff: 'Privatsphäre-Modus: aus'
   },
   fr: {
     statTotal: 'Nœuds au total', statOnline: 'En ligne', statOffline: 'Hors ligne',
@@ -629,7 +644,8 @@ const I18N = {
     pendingApproval: " (en attente d'approbation)", none: 'aucune', enabled: 'activé', disabled: 'désactivé',
     updAvail: '↑ mise à jour dispo', derpLat: 'Latence DERP',
     relBoth: 'Accès mutuel', relOut: "Accessible depuis l'appareil survolé", relIn: "Peut accéder à l'appareil survolé",
-    focusTip: 'Afficher uniquement les appareils liés', focusBar: 'Focalisé sur {x} · {n} liés', focusExit: 'Quitter le focus'
+    focusTip: 'Afficher uniquement les appareils liés', focusBar: 'Focalisé sur {x} · {n} liés', focusExit: 'Quitter le focus',
+    privacyOn: 'Mode confidentialité : activé', privacyOff: 'Mode confidentialité : désactivé'
   },
   es: {
     statTotal: 'Nodos en total', statOnline: 'En línea', statOffline: 'Desconectados',
@@ -653,7 +669,8 @@ const I18N = {
     pendingApproval: ' (pendiente de aprobación)', none: 'ninguna', enabled: 'activado', disabled: 'desactivado',
     updAvail: '↑ actualización', derpLat: 'Latencia DERP',
     relBoth: 'Acceso mutuo', relOut: 'Accesible desde el dispositivo señalado', relIn: 'Puede acceder al dispositivo señalado',
-    focusTip: 'Mostrar solo dispositivos relacionados', focusBar: 'Enfocado en {x} · {n} relacionados', focusExit: 'Salir del enfoque'
+    focusTip: 'Mostrar solo dispositivos relacionados', focusBar: 'Enfocado en {x} · {n} relacionados', focusExit: 'Salir del enfoque',
+    privacyOn: 'Modo privado: activado', privacyOff: 'Modo privado: desactivado'
   }
 };
 const HTML_LANG = { en: 'en', zh: 'zh-CN', ja: 'ja', de: 'de', fr: 'fr', es: 'es' };
