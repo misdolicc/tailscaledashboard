@@ -142,6 +142,17 @@
   }
   .privacy-toggle:hover { color: var(--text); border-color: var(--accent-dim); }
   .privacy-toggle svg { width: 18px; height: 18px; }
+  .mode-toggle {
+    height: 38px; min-width: 76px; padding: 0 14px; flex-shrink: 0;
+    border: 1px solid var(--border); background: var(--bg-panel); color: var(--text-dim);
+    font-family: var(--mono); font-size: 11px; letter-spacing: 1px; text-transform: uppercase;
+    cursor: pointer; transition: all 0.16s ease;
+  }
+  .mode-toggle:hover { color: var(--text); border-color: var(--accent-dim); }
+  .mode-toggle.active {
+    color: var(--bg); background: var(--accent); border-color: var(--accent);
+    box-shadow: var(--glow); font-weight: 600;
+  }
 
   /* ---------- Node grid（默认一行四个，窄屏逐级降列）---------- */
   .grid {
@@ -472,6 +483,7 @@
       <option value="es">Español</option>
     </select>
     <button id="privacy-toggle" class="privacy-toggle" type="button" aria-label="Privacy mode"></button>
+    <button id="alias-toggle" class="mode-toggle" type="button"></button>
   </div>
 
   <!-- Focus bar (access isolate mode) -->
@@ -706,6 +718,7 @@ function applyStatic() {
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.getElementById('search').placeholder = t('searchPh');
   updatePrivacyBtn();
+  updateAliasBtn();
 }
 
 function setLang(l) {
@@ -732,6 +745,23 @@ function setPrivacy(on) {
   localStorage.setItem('privacy', on ? '1' : '0');
   document.body.classList.toggle('privacy-off', !on);
   updatePrivacyBtn();
+}
+
+function updateAliasBtn() {
+  const btn = document.getElementById('alias-toggle');
+  if (!btn) return;
+  const label = t(showAlias ? 'modeAlias' : 'modeName');
+  btn.textContent = label;
+  btn.title = label;
+  btn.classList.toggle('active', showAlias);
+}
+
+function setAliasMode(on) {
+  showAlias = on;
+  localStorage.setItem('showAlias', on ? '1' : '0');
+  updateAliasBtn();
+  render();
+  if (openIp) refreshModal();
 }
 
 // ------------------------------------------------------------------
@@ -1433,6 +1463,10 @@ langSel.addEventListener('change', e => setLang(e.target.value));
 const privacyBtn = document.getElementById('privacy-toggle');
 privacyBtn.addEventListener('click', () => setPrivacy(!privacy));
 setPrivacy(privacy);   // 应用初始:根类 + 图标 + 持久化默认值
+
+// 设备名 / 别名 切换(初始文案由随后的 applyStatic → updateAliasBtn 设置)
+const aliasBtn = document.getElementById('alias-toggle');
+aliasBtn.addEventListener('click', () => setAliasMode(!showAlias));
 
 // ------------------------------------------------------------------
 // Init
