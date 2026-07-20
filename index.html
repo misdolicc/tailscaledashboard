@@ -93,7 +93,6 @@
     font-size: 34px; font-weight: 700; margin-top: 6px; line-height: 1;
     font-variant-numeric: tabular-nums;
   }
-  .stat .sub { font-size: 11px; color: var(--text-dim); margin-top: 6px; font-family: var(--mono); }
 
   /* ---------- Toolbar ---------- */
   .toolbar {
@@ -169,7 +168,8 @@
     padding: 14px;
     position: relative;
     overflow: hidden;
-    backdrop-filter: blur(6px);
+    /* 不加 backdrop-filter:面板底色已 85% 不透明、身后是纯色页面底,
+       视觉收益近乎为零,却会给每张卡片建一个 GPU 合成层(节点多时明显拖帧) */
     transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
     animation: cardIn 0.4s ease both;
   }
@@ -768,7 +768,6 @@ function setAliasMode(on) {
 // State
 // ------------------------------------------------------------------
 let nodes = [];
-let mode = 'offline';              // 'live' | 'offline'
 let activeFilter = 'all';
 let searchTerm = '';
 let openIp = null;                 // 当前打开详情弹窗的节点 IP
@@ -778,8 +777,7 @@ let lastOffline = null;            // 当前离线遮罩文案 {key, detail}，�
 // Helpers
 // ------------------------------------------------------------------
 function fmtLastSeen(val) {
-  if (val === 0) return t('justNow');
-  if (val == null) return t('justNow');
+  if (val === 0 || val == null) return t('justNow');
   let sec;
   if (typeof val === 'number') {
     sec = val;
@@ -823,9 +821,10 @@ function matchesSearch(n) {
     || (n.tags || []).some(tag => tag.toLowerCase().includes(t));
 }
 
+// 映射表放在函数外：写在 replacer 内部会导致每转义一个字符就新建一次对象
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return String(s).replace(/[&<>"']/g, c => HTML_ESCAPES[c]);
 }
 
 // 敏感信息（设备名/系统信息/IP/邮箱/路由配置/标签）默认高斯模糊，悬停显示
@@ -996,12 +995,14 @@ function rebuildAccessMatrix() {
   if (!aclPolicy || !nodes.length) return;
   const rules = collectRules(aclPolicy);
   for (const a of nodes) {
+    // src 判定只取决于 a 与规则本身，与 b 无关：先按 a 过滤一次，
+    // 否则会在 b 的内层循环里对每个 a 重算 n 遍
+    const srcRules = rules.filter(r => r.src.some(s => selMatch(s, a, null)));
+    if (!srcRules.length) continue;
     for (const b of nodes) {
       if (a.ip === b.ip) continue;
-      const ok = rules.some(r =>
-        r.src.some(s => selMatch(s, a, null)) &&
-        r.dst.some(d => selMatch(d, b, a)));
-      if (ok) accessMatrix[a.ip + '>' + b.ip] = true;
+      if (srcRules.some(r => r.dst.some(d => selMatch(d, b, a))))
+        accessMatrix[a.ip + '>' + b.ip] = true;
     }
   }
 }
@@ -1079,9 +1080,10 @@ function renderGrid() {
     const RANK = { 'rel-both': 1, 'rel-out': 2, 'rel-in': 3 };
     list = nodes.filter(n => n.ip === focusIp ||
       (relInfo(focusIp, n.ip).cls !== 'rel-none' && matchesFilter(n) && matchesSearch(n)));
-    list.sort((a, b) =>
-      (a.ip === focusIp ? 0 : RANK[relInfo(focusIp, a.ip).cls] || 9) -
-      (b.ip === focusIp ? 0 : RANK[relInfo(focusIp, b.ip).cls] || 9));
+    // 排序键按节点算一次；放在比较器里会让每次比较都重跑 relInfo
+    const rank = {};
+    list.forEach(n => { rank[n.ip] = n.ip === focusIp ? 0 : (RANK[relInfo(focusIp, n.ip).cls] || 9); });
+    list.sort((a, b) => rank[a.ip] - rank[b.ip]);
     const fn = nodes.find(n => n.ip === focusIp);
     const bar = document.getElementById('focus-bar');
     document.getElementById('fb-label').textContent = t('focusBar', { x: displayName(fn), n: list.length - 1 });
@@ -1315,14 +1317,9 @@ function render() {
 // ------------------------------------------------------------------
 // Data source indicator
 // ------------------------------------------------------------------
-function setLive() {
-  mode = 'live';
-}
-
 // 断网 / 无数据：整屏模糊 + 中间一行字（不再显示假数据）
 // key 为 I18N 词条名，detail（可选）原样追加，切语言时可重新翻译
 function showOffline(key, detail) {
-  mode = 'offline';
   lastOffline = { key: key || 'offNoData', detail: detail };
   document.getElementById('offline-text').textContent =
     t(lastOffline.key) + (detail ? ' · ' + detail : '');
@@ -1353,7 +1350,6 @@ async function loadNodes() {
     if (data.source === 'live' && Array.isArray(data.nodes)) {
       nodes = data.nodes;
       hideOffline();
-      setLive();
       onData();
       return true;
     }
@@ -1377,9 +1373,10 @@ document.getElementById('search').addEventListener('input', e => {
   renderGrid();
 });
 
-document.querySelectorAll('.chip').forEach(chip => {
+const chips = document.querySelectorAll('.chip');
+chips.forEach(chip => {
   chip.addEventListener('click', () => {
-    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    chips.forEach(c => c.classList.remove('active'));
     chip.classList.add('active');
     activeFilter = chip.dataset.filter;
     renderGrid();
