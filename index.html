@@ -549,7 +549,8 @@ const I18N = {
     updAvail: '↑ update available', derpLat: 'DERP Latency',
     relBoth: 'mutual access', relOut: 'reachable from the hovered device', relIn: 'can access the hovered device',
     focusTip: 'Show only devices it can reach', focusBar: 'Focused on {x} · {n} related', focusExit: 'Exit focus',
-    privacyOn: 'Privacy mode: on', privacyOff: 'Privacy mode: off'
+    privacyOn: 'Privacy mode: on', privacyOff: 'Privacy mode: off',
+    modeName: 'NAME', modeAlias: 'ALIAS'
   },
   zh: {
     statTotal: '节点总数', statOnline: '在线', statOffline: '离线',
@@ -574,7 +575,8 @@ const I18N = {
     updAvail: '↑ 有更新', derpLat: 'DERP 延迟',
     relBoth: '双向互访', relOut: '可被悬浮设备访问', relIn: '可访问悬浮设备',
     focusTip: '只看与它互访的设备', focusBar: '已聚焦 {x} · {n} 台相关', focusExit: '退出聚焦',
-    privacyOn: '隐私模式:开', privacyOff: '隐私模式:关'
+    privacyOn: '隐私模式:开', privacyOff: '隐私模式:关',
+    modeName: '设备名', modeAlias: '别名'
   },
   ja: {
     statTotal: 'ノード総数', statOnline: 'オンライン', statOffline: 'オフライン',
@@ -599,7 +601,8 @@ const I18N = {
     updAvail: '↑ 更新あり', derpLat: 'DERP 遅延',
     relBoth: '相互アクセス可', relOut: 'ホバー中のデバイスからアクセス可', relIn: 'ホバー中のデバイスへアクセス可',
     focusTip: '相互アクセス可能な端末のみ表示', focusBar: '{x} にフォーカス · 関連 {n} 台', focusExit: 'フォーカス解除',
-    privacyOn: 'プライバシーモード:オン', privacyOff: 'プライバシーモード:オフ'
+    privacyOn: 'プライバシーモード:オン', privacyOff: 'プライバシーモード:オフ',
+    modeName: 'デバイス名', modeAlias: '別名'
   },
   de: {
     statTotal: 'Knoten gesamt', statOnline: 'Online', statOffline: 'Offline',
@@ -624,7 +627,8 @@ const I18N = {
     updAvail: '↑ Update verfügbar', derpLat: 'DERP-Latenz',
     relBoth: 'Gegenseitiger Zugriff', relOut: 'Vom gewählten Gerät erreichbar', relIn: 'Kann das gewählte Gerät erreichen',
     focusTip: 'Nur erreichbare Geräte anzeigen', focusBar: 'Fokus auf {x} · {n} verwandte', focusExit: 'Fokus beenden',
-    privacyOn: 'Privatsphäre-Modus: an', privacyOff: 'Privatsphäre-Modus: aus'
+    privacyOn: 'Privatsphäre-Modus: an', privacyOff: 'Privatsphäre-Modus: aus',
+    modeName: 'Name', modeAlias: 'Alias'
   },
   fr: {
     statTotal: 'Nœuds au total', statOnline: 'En ligne', statOffline: 'Hors ligne',
@@ -649,7 +653,8 @@ const I18N = {
     updAvail: '↑ mise à jour dispo', derpLat: 'Latence DERP',
     relBoth: 'Accès mutuel', relOut: "Accessible depuis l'appareil survolé", relIn: "Peut accéder à l'appareil survolé",
     focusTip: 'Afficher uniquement les appareils liés', focusBar: 'Focalisé sur {x} · {n} liés', focusExit: 'Quitter le focus',
-    privacyOn: 'Mode confidentialité : activé', privacyOff: 'Mode confidentialité : désactivé'
+    privacyOn: 'Mode confidentialité : activé', privacyOff: 'Mode confidentialité : désactivé',
+    modeName: 'Nom', modeAlias: 'Alias'
   },
   es: {
     statTotal: 'Nodos en total', statOnline: 'En línea', statOffline: 'Desconectados',
@@ -674,7 +679,8 @@ const I18N = {
     updAvail: '↑ actualización', derpLat: 'Latencia DERP',
     relBoth: 'Acceso mutuo', relOut: 'Accesible desde el dispositivo señalado', relIn: 'Puede acceder al dispositivo señalado',
     focusTip: 'Mostrar solo dispositivos relacionados', focusBar: 'Enfocado en {x} · {n} relacionados', focusExit: 'Salir del enfoque',
-    privacyOn: 'Modo privado: activado', privacyOff: 'Modo privado: desactivado'
+    privacyOn: 'Modo privado: activado', privacyOff: 'Modo privado: desactivado',
+    modeName: 'Nombre', modeAlias: 'Alias'
   }
 };
 const HTML_LANG = { en: 'en', zh: 'zh-CN', ja: 'ja', de: 'de', fr: 'fr', es: 'es' };
@@ -684,6 +690,7 @@ if (!I18N[lang]) lang = 'en';
 
 let privacy = localStorage.getItem('privacy');
 privacy = (privacy === null) ? true : privacy === '1';   // 默认开启
+let showAlias = localStorage.getItem('showAlias') === '1';   // 默认关(显示设备名)
 
 function t(key, vars) {
   let s = I18N[lang][key];
@@ -770,10 +777,17 @@ function matchesFilter(n) {
   return true;
 }
 
+// 设备主标签:显示别名(管理后台机器名 = MagicDNS 名首段)或主机名
+function displayName(n) {
+  if (showAlias) { const a = (n.name || '').split('.')[0]; if (a) return a; }
+  return n.host;
+}
+
 function matchesSearch(n) {
   if (!searchTerm) return true;
   const t = searchTerm.toLowerCase();
   return (n.host || '').toLowerCase().includes(t)
+    || (n.name || '').toLowerCase().includes(t)
     || (n.ip || '').includes(t)
     || (n.os || '').toLowerCase().includes(t)
     || (n.tags || []).some(tag => tag.toLowerCase().includes(t));
@@ -971,10 +985,10 @@ function detectChanges() {
     seen[n.ip] = true;
     const prev = prevStatus[n.ip];
     if (statusInit) {
-      if (prev === undefined) toast(t('toastNew', { x: n.host }), 'ok');
+      if (prev === undefined) toast(t('toastNew', { x: displayName(n) }), 'ok');
       else if (prev !== n.status) {
-        if (n.status === 'offline') toast(t('toastDown', { x: n.host }), 'danger');
-        else toast(t('toastUp', { x: n.host }), 'ok');
+        if (n.status === 'offline') toast(t('toastDown', { x: displayName(n) }), 'danger');
+        else toast(t('toastUp', { x: displayName(n) }), 'ok');
       }
     }
     prevStatus[n.ip] = n.status;
@@ -1040,7 +1054,7 @@ function renderGrid() {
       (b.ip === focusIp ? 0 : RANK[relInfo(focusIp, b.ip).cls] || 9));
     const fn = nodes.find(n => n.ip === focusIp);
     const bar = document.getElementById('focus-bar');
-    document.getElementById('fb-label').textContent = t('focusBar', { x: fn.host, n: list.length - 1 });
+    document.getElementById('fb-label').textContent = t('focusBar', { x: displayName(fn), n: list.length - 1 });
     document.getElementById('fb-close').textContent = '✕ ' + t('focusExit');
     bar.classList.add('show');
   } else {
@@ -1115,7 +1129,7 @@ function renderGrid() {
           <div class="node-id">
             <div class="os-icon">${OS_ICONS[osKey]}</div>
             <div class="node-name">
-              <div class="host">${blur(escapeHtml(n.host))}</div>
+              <div class="host">${blur(escapeHtml(displayName(n)))}</div>
               <div class="os">${blur(escapeHtml(n.os) + ' · v' + escapeHtml(n.version || '?'))}</div>
             </div>
           </div>
@@ -1214,7 +1228,7 @@ function modalHtml(n) {
   return `
     <div class="modal-head">
       <div>
-        <div class="htitle">${blur(escapeHtml(n.host))}</div>
+        <div class="htitle">${blur(escapeHtml(displayName(n)))}</div>
         <div class="hsub">${blur(escapeHtml(n.name || ''))}</div>
       </div>
       <button class="modal-close" onclick="closeModal()" aria-label="close">✕</button>
