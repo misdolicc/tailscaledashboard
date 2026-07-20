@@ -7,3 +7,5 @@ __pycache__/
 # 编译产物与运行时状态（widget/ 与 archive/）
 *.exe
 *.ini
+
+docs/
