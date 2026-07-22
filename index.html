@@ -46,19 +46,6 @@
 
   .wrap { position: relative; z-index: 1; max-width: 1400px; margin: 0 auto; padding: 28px 24px 60px; }
 
-  /* ---------- 轮询进度发丝线：每 8s 从左扫到右，与轮询节奏同步 ---------- */
-  #pollbar { position: fixed; top: 0; left: 0; right: 0; height: 1px; z-index: 70; pointer-events: none; }
-  #pollbar::before {
-    content: ""; display: block; height: 100%;
-    background: linear-gradient(90deg, var(--accent), rgba(250, 189, 47, 0.3));
-    transform-origin: left; transform: scaleX(0);
-  }
-  #pollbar.run::before { animation: poll 8s linear forwards; }
-  @keyframes poll { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-  @media (prefers-reduced-motion: reduce) {
-    #pollbar.run::before { animation: none; transform: scaleX(1); opacity: 0.25; }
-  }
-
   @keyframes pulse {
     0%, 100% { opacity: 1; transform: scale(1); }
     50% { opacity: 0.35; transform: scale(0.8); }
@@ -314,6 +301,8 @@
 
   /* ---------- Sparkline + traffic ---------- */
   .spark-wrap { margin-top: 4px; height: 16px; }
+  /* 弹窗里与文字同行的紧凑变体（卡片里是独占一行的块） */
+  .spark-wrap.inline { display: inline-block; width: 80px; margin-top: 0; vertical-align: middle; }
   .spark-wrap.lat-good { color: var(--ok); }
   .spark-wrap.lat-mid  { color: var(--warn); }
   .spark-wrap.lat-bad  { color: var(--danger); }
@@ -432,7 +421,6 @@
 </style>
 </head>
 <body>
-<div id="pollbar"></div>
 <div class="wrap">
   <!-- Stats -->
   <section class="stats">
@@ -827,8 +815,9 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => HTML_ESCAPES[c]);
 }
 
-// 敏感信息（设备名/系统信息/IP/邮箱/路由配置/标签）默认高斯模糊，悬停显示
-function blur(html) {
+// 敏感信息（设备名/系统信息/IP/邮箱/路由配置/标签）默认高斯模糊，悬停显示。
+// 不叫 blur()：那会遮蔽全局的 window.blur，也容易和 CSS 的 filter: blur 混淆
+function sensitive(html) {
   return '<span class="blur-field">' + html + '</span>';
 }
 
@@ -927,24 +916,48 @@ async function loadAcl() {
 
 // ACL 身份 tag：后端在合成 exit-node/untagged 装饰 tag 前存下的真实列表；
 // 旧后端无此字段时回退过滤已知装饰 tag
+// 回退分支每次调用都会新建数组，而这在 O(n²) 的矩阵重建里被反复触发；
+// 用 WeakMap 记忆化，节点对象每轮被整体替换时缓存自然失效
+const ACL_TAGS_CACHE = new WeakMap();
 function aclTags(dev) {
   if (dev.aclTags) return dev.aclTags;
-  return (dev.tags || []).filter(x => x !== 'exit-node' && x !== 'untagged');
+  let v = ACL_TAGS_CACHE.get(dev);
+  if (!v) {
+    v = (dev.tags || []).filter(x => x !== 'exit-node' && x !== 'untagged');
+    ACL_TAGS_CACHE.set(dev, v);
+  }
+  return v;
 }
 function hasTags(dev) { return aclTags(dev).length > 0; }
 
+const IPV4_RE = /^\d+\.\d+\.\d+\.\d+$/;
 function ip4int(ip) {
   const p = ip.split('.').map(Number);
   return (((p[0] << 24) >>> 0) + (p[1] << 16) + (p[2] << 8) + p[3]) >>> 0;
 }
-function ipMatch(sel, ip) {
-  if (!ip || !/^\d+\.\d+\.\d+\.\d+$/.test(ip)) return false;
+// 选择器是固定字符串，掩码与网段只解析一次；null 表示不是合法 IPv4/CIDR
+const CIDR_CACHE = {};
+function parseCidr(sel) {
+  if (sel in CIDR_CACHE) return CIDR_CACHE[sel];
   const parts = String(sel).split('/');
-  if (!/^\d+\.\d+\.\d+\.\d+$/.test(parts[0])) return false;
-  const bits = parts[1] == null ? 32 : +parts[1];
-  if (bits <= 0) return true;
-  const mask = bits >= 32 ? 0xFFFFFFFF : (~((1 << (32 - bits)) - 1)) >>> 0;
-  return ((ip4int(ip) & mask) >>> 0) === ((ip4int(parts[0]) & mask) >>> 0);
+  let c = null;
+  if (IPV4_RE.test(parts[0])) {
+    const bits = parts[1] == null ? 32 : +parts[1];
+    if (bits <= 0) c = { any: true };
+    else {
+      const mask = bits >= 32 ? 0xFFFFFFFF : (~((1 << (32 - bits)) - 1)) >>> 0;
+      c = { any: false, mask, net: (ip4int(parts[0]) & mask) >>> 0 };
+    }
+  }
+  CIDR_CACHE[sel] = c;
+  return c;
+}
+function ipMatch(sel, ip) {
+  if (!ip || !IPV4_RE.test(ip)) return false;
+  const c = parseCidr(sel);
+  if (!c) return false;
+  if (c.any) return true;
+  return ((ip4int(ip) & c.mask) >>> 0) === c.net;
 }
 
 // dst 端剥离端口后缀（"tag:x:22" / "*:*" / "10.0.0.0/24:80,443"）
@@ -1054,6 +1067,7 @@ function onData() {
 // ------------------------------------------------------------------
 // Render
 // ------------------------------------------------------------------
+let lastStatsSig = null;
 function renderStats() {
   const total = nodes.length;
   const online = nodes.filter(n => n.status === 'online').length;
@@ -1061,6 +1075,10 @@ function renderStats() {
   const exit = nodes.filter(n => n.exit).length;
   const expiring = nodes.filter(n => expiryBadge(n)).length;
   const updates = nodes.filter(n => n.updateAvailable).length;
+
+  const sig = [total, online, offline, exit, expiring, updates].join('|');
+  if (sig === lastStatsSig) return;      // 数字没变就不动 DOM
+  lastStatsSig = sig;
 
   document.getElementById('s-total').textContent = total;
   document.getElementById('s-online').textContent = online;
@@ -1094,24 +1112,24 @@ function renderGrid() {
   }
 
   if (list.length === 0) {
-    grid.innerHTML = '<div class="empty">' + escapeHtml(t('noMatch')) + '</div>';
+    commitGrid(grid, '<div class="empty">' + escapeHtml(t('noMatch')) + '</div>');
     return;
   }
 
-  grid.innerHTML = list.map(n => {
+  const html = list.map(n => {
     const on = n.status === 'online';
     // 聚焦时方向着色固定到聚焦设备
     const info = focusIp ? relInfo(focusIp, n.ip) : null;
     const tagsHtml = (n.tags || []).map(t => {
       const isExit = t === 'exit-node';
-      return `<span class="tag${isExit ? ' exit' : ''}">${isExit ? '↗ ' : '#'}${blur(escapeHtml(t))}</span>`;
+      return `<span class="tag${isExit ? ' exit' : ''}">${isExit ? '↗ ' : '#'}${sensitive(escapeHtml(t))}</span>`;
     }).join('');
 
     // conn: 'direct' | 'relay' | 'local' | null(未知)
     let connMain, connDetail = '';
     if (n.conn === 'direct') {
       connMain = '<span class="conn-direct">⇄ direct</span>';
-      if (n.connDetail) connDetail = blur(escapeHtml(String(n.connDetail).split(':')[0]));
+      if (n.connDetail) connDetail = sensitive(escapeHtml(String(n.connDetail).split(':')[0]));
     } else if (n.conn === 'relay') {
       connMain = '<span class="conn-relay">⤳ relay</span>';
       if (n.connDetail) connDetail = 'via ' + escapeHtml(String(n.connDetail).toUpperCase());
@@ -1161,8 +1179,8 @@ function renderGrid() {
           <div class="node-id">
             <div class="os-icon">${OS_ICONS[osKey]}</div>
             <div class="node-name">
-              <div class="host">${blur(escapeHtml(displayName(n)))}</div>
-              <div class="os">${blur(escapeHtml(n.os) + ' · v' + escapeHtml(n.version || '?'))}</div>
+              <div class="host">${sensitive(escapeHtml(displayName(n)))}</div>
+              <div class="os">${sensitive(escapeHtml(n.os) + ' · v' + escapeHtml(n.version || '?'))}</div>
             </div>
           </div>
           <div class="node-badges">
@@ -1171,7 +1189,7 @@ function renderGrid() {
           </div>
         </div>
 
-        <div class="ip-row"><span class="k">IPv4</span> ${blur(escapeHtml(n.ip))}</div>
+        <div class="ip-row"><span class="k">IPv4</span> ${sensitive(escapeHtml(n.ip))}</div>
 
         <div class="tags">${tagsHtml}</div>
 
@@ -1197,6 +1215,19 @@ function renderGrid() {
       </div>`;
   }).join('');
 
+  commitGrid(grid, html);
+}
+
+// 渲染签名:生成的 HTML 与上次逐字相同就不写 DOM。
+// 用产物本身当签名(而非手列字段)，既不会漏掉将来新增的模板字段，
+// 也不会让 "N 分钟前" 这类相对时间被冻住——文案变了签名就变。
+// 跳过写入可省下 DOM 重建、重排重绘,以及每张卡片 cardIn 入场动画的重放。
+let lastGridHtml = null;
+function commitGrid(grid, html) {
+  if (html === lastGridHtml) return;
+  lastGridHtml = html;
+  grid.innerHTML = html;
+  buildHoverCells();                  // DOM 换了,悬浮缓存要重建
   if (hoverIp) applyHover(hoverIp);   // 重渲染后恢复悬浮高亮
 }
 
@@ -1224,14 +1255,14 @@ function modalHtml(n) {
 
   // 连接
   let connLine = '<span class="muted">n/a</span>';
-  if (n.conn === 'direct') connLine = '<span class="conn-direct">direct</span> ' + blur(escapeHtml(n.connDetail || ''));
+  if (n.conn === 'direct') connLine = '<span class="conn-direct">direct</span> ' + sensitive(escapeHtml(n.connDetail || ''));
   else if (n.conn === 'relay') connLine = '<span class="conn-relay">relay</span> via ' + escapeHtml(String(n.connDetail || '').toUpperCase());
   else if (n.conn === 'local') connLine = '<span class="conn-local">local · ' + escapeHtml(t('thisDevice')) + '</span>';
 
   // 延迟 + sparkline
   const hist = LAT_HISTORY[n.ip] || [];
   const spark = on && hist.length > 1
-    ? `<span class="spark-wrap ${latClass(n.latency || 0)}" style="display:inline-block;width:80px;height:16px;vertical-align:middle">${sparkline(hist, 80, 16)}</span>`
+    ? `<span class="spark-wrap inline ${latClass(n.latency || 0)}">${sparkline(hist, 80, 16)}</span>`
     : '';
   const latLine = (!on || n.latency == null) ? '<span class="muted">—</span>'
     : `<span class="${latClass(n.latency)}">${n.latency} ms</span> ${spark}`;
@@ -1242,7 +1273,7 @@ function modalHtml(n) {
   const routesLine = adv.length
     ? adv.map(r => {
         const active = enb.indexOf(r) >= 0;
-        return blur(`<span class="${active ? 'conn-direct' : 'muted'}">${escapeHtml(r)}${active ? ' ✓' : escapeHtml(t('pendingApproval'))}</span>`);
+        return sensitive(`<span class="${active ? 'conn-direct' : 'muted'}">${escapeHtml(r)}${active ? ' ✓' : escapeHtml(t('pendingApproval'))}</span>`);
       }).join('<br>')
     : '<span class="muted">' + escapeHtml(t('none')) + '</span>';
 
@@ -1260,20 +1291,20 @@ function modalHtml(n) {
   return `
     <div class="modal-head">
       <div>
-        <div class="htitle">${blur(escapeHtml(displayName(n)))}</div>
-        <div class="hsub">${blur(escapeHtml(n.name || ''))}</div>
+        <div class="htitle">${sensitive(escapeHtml(displayName(n)))}</div>
+        <div class="hsub">${sensitive(escapeHtml(n.name || ''))}</div>
       </div>
       <button class="modal-close" onclick="closeModal()" aria-label="close">✕</button>
     </div>
 
     <div class="m-section"><h4>${escapeHtml(t('secIdentity'))}</h4>
       ${mrow(t('mStatus'), `<span class="${on ? 'conn-direct' : 'lat-bad'}">${escapeHtml(on ? t('stOn') : t('stOff'))}</span>`)}
-      ${mrow('IPv4', blur(escapeHtml(n.ip)))}
-      ${mrow('IPv6', n.ipv6 ? blur(escapeHtml(n.ipv6)) : null)}
-      ${mrow(t('mUser'), n.user ? blur(escapeHtml(n.user)) : null)}
-      ${mrow(t('mSystem'), blur(osStr))}
-      ${mrow(t('mVersion'), blur(verStr))}
-      ${mrow(t('mTags'), (n.tags && n.tags.length) ? blur(n.tags.map(escapeHtml).join(', ')) : null)}
+      ${mrow('IPv4', sensitive(escapeHtml(n.ip)))}
+      ${mrow('IPv6', n.ipv6 ? sensitive(escapeHtml(n.ipv6)) : null)}
+      ${mrow(t('mUser'), n.user ? sensitive(escapeHtml(n.user)) : null)}
+      ${mrow(t('mSystem'), sensitive(osStr))}
+      ${mrow(t('mVersion'), sensitive(verStr))}
+      ${mrow(t('mTags'), (n.tags && n.tags.length) ? sensitive(n.tags.map(escapeHtml).join(', ')) : null)}
     </div>
 
     <div class="m-section"><h4>${escapeHtml(t('secConn'))}</h4>
@@ -1333,15 +1364,7 @@ function hideOffline() {
 // ------------------------------------------------------------------
 // Live fetch — 从后端代理拉取
 // ------------------------------------------------------------------
-function restartPollbar() {
-  const pb = document.getElementById('pollbar');
-  pb.classList.remove('run');
-  void pb.offsetWidth;
-  pb.classList.add('run');
-}
-
 async function loadNodes() {
-  restartPollbar();
   try {
     const res = await fetch('/api/nodes', { cache: 'no-store' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -1421,17 +1444,30 @@ document.getElementById('fb-close').addEventListener('click', exitFocus);
 // ------------------------------------------------------------------
 let hoverIp = null;
 
+// 卡片与其角标元素在每次网格重建后缓存一次，避免每个悬浮事件都重新查询 DOM；
+// 同时记住当前方向类，只在真正变化的卡片上写 DOM
+let hoverCells = [];
+function buildHoverCells() {
+  hoverCells = Array.prototype.map.call(
+    document.querySelectorAll('#grid .node'),
+    el => ({ el, badge: el.querySelector('.rel-badge'), ip: el.dataset.ip, cls: null })
+  );
+}
+
 function applyHover(ip) {
   hoverIp = ip;
-  document.querySelectorAll('#grid .node').forEach(c => {
-    c.classList.remove('rel-self', 'rel-both', 'rel-out', 'rel-in', 'rel-none');
-    const badge = c.querySelector('.rel-badge');
-    if (badge) { badge.textContent = ''; badge.removeAttribute('title'); }
-    if (!ip || !aclPolicy) return;
-    const info = relInfo(ip, c.dataset.ip);
-    c.classList.add(info.cls);
-    if (info.sym && badge) { badge.textContent = info.sym; badge.title = t(info.key); }
-  });
+  const active = ip && aclPolicy;
+  for (const c of hoverCells) {
+    const info = active ? relInfo(ip, c.ip) : null;
+    const cls = info ? info.cls : null;
+    if (cls === c.cls) continue;             // 这张卡状态没变，不碰 DOM
+    if (c.cls) c.el.classList.remove(c.cls);
+    if (cls) c.el.classList.add(cls);
+    c.cls = cls;
+    if (!c.badge) continue;
+    if (info && info.sym) { c.badge.textContent = info.sym; c.badge.title = t(info.key); }
+    else { c.badge.textContent = ''; c.badge.removeAttribute('title'); }
+  }
 }
 
 document.getElementById('grid').addEventListener('mouseover', e => {
@@ -1474,9 +1510,15 @@ loadNodes();
 loadAcl();
 
 // 每 8s 拉取一次后端；断网时持续重试，恢复后自动切回实时。
-setInterval(loadNodes, 8000);
+// 页面不可见时跳过：后台标签页里拉数据 + 重渲染纯属浪费电与 CPU。
+setInterval(() => { if (!document.hidden) loadNodes(); }, 8000);
 // ACL 策略每 60s 刷新一次（后端另有 60s 缓存）
-setInterval(loadAcl, 60000);
+setInterval(() => { if (!document.hidden) loadAcl(); }, 60000);
+
+// 切回前台立刻补一次，避免看到暂停期间的陈旧数据
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { loadNodes(); loadAcl(); }
+});
 </script>
 </body>
 </html>
